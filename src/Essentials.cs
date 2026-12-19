@@ -56,6 +56,41 @@ public static class Essentials {
     static readonly string[] styles={"Keyboard","Xbox","PlayStation"};
     static string Field(Map m,string key){return m==null?"":Json.Str(Json.Opt(m,key),"");}
     static readonly object gate=new object();
+    static int _nvidiaHostCache=-1;
+    internal static bool HasStreamlineViceMonConflict(string bin){
+        if(string.IsNullOrEmpty(bin))return false;
+        if(!File.Exists(Path.Combine(bin,"streamline","sl.interposer.dll")))return false;
+        if(_nvidiaHostCache<0){
+            try{
+                string gpuName=Json.Str(Json.PathGetRaw(Hardware.Report(),"gpu.name"),"");
+                _nvidiaHostCache=Hardware.VendorOf(gpuName)=="nvidia"?1:0;
+            }catch{return false;}
+        }
+        return _nvidiaHostCache==1;
+    }
+    internal static bool RemoveViceMonFiles(string bin){
+        if(string.IsNullOrEmpty(bin))return false;
+        bool deleted=false;
+        var paths=new List<string>{
+            Path.Combine(VisePluginDir(bin),"ViceMon.asi"),
+            Path.Combine(bin,"mods","ViceMon.asi")
+        };
+        try{
+            string parent=Path.GetDirectoryName(bin.TrimEnd('\\','/'));
+            if(!string.IsNullOrEmpty(parent))paths.Add(Path.Combine(parent,"mods","ViceMon.asi"));
+        }catch{}
+        foreach(string fp in paths){
+            try{
+                if(File.Exists(fp)){
+                    File.Delete(fp);
+                    deleted=true;
+                }
+            }catch(Exception ex){
+                Log.Write("vicemon.guard","Falha ao remover "+fp+": "+ex.Message);
+            }
+        }
+        return deleted;
+    }
     static Dictionary<string,Package> latest=new Dictionary<string,Package>();
     static List<Map> catalog=new List<Map>();
     static bool checking;
@@ -663,13 +698,12 @@ public static class Essentials {
                         continue;
                     }
                     if(!modOn){
-                        if(p.Id=="vicemon"&&File.Exists(Path.Combine(bin,"mods","GTM_Host.dll"))){
-                        string fp=Path.Combine(VisePluginDir(bin),"ViceMon.asi");
-                        if(File.Exists(fp))File.Delete(fp);
-                        if(m.Remove("vicemon"))manifestDirty=true;
-                        continue;
-                    }
-                    if(p.Id=="native"){
+                        if(p.Id=="vicemon"){
+                            RemoveViceMonFiles(bin);
+                            if(m.Remove("vicemon"))manifestDirty=true;
+                            continue;
+                        }
+                        if(p.Id=="native"){
                             string asi=Path.Combine(NativeDir(bin),"NativeSettings.asi");
                             string off=asi+".disabled";
                             if(File.Exists(asi)){if(File.Exists(off))File.Delete(off);File.Move(asi,off);}
@@ -685,8 +719,7 @@ public static class Essentials {
                             }
                             if(m.Remove("crash"))manifestDirty=true;
                         }else if(p.Id=="vicemon"){
-                            string fp=Path.Combine(VisePluginDir(bin),"ViceMon.asi");
-                            if(File.Exists(fp))File.Delete(fp);
+                            RemoveViceMonFiles(bin);
                             if(m.Remove("vicemon"))manifestDirty=true;
                         }else if(p.Id=="icons"){
                             foreach(string fn in Files("icons",bin)){
@@ -698,9 +731,8 @@ public static class Essentials {
                         }
                         continue;
                     }
-                    if(p.Id=="vicemon"&&File.Exists(Path.Combine(bin,"mods","GTM_Host.dll"))){
-                        string fp=Path.Combine(VisePluginDir(bin),"ViceMon.asi");
-                        if(File.Exists(fp))File.Delete(fp);
+                    if(p.Id=="vicemon"&&(File.Exists(Path.Combine(bin,"mods","GTM_Host.dll"))||HasStreamlineViceMonConflict(bin))){
+                        RemoveViceMonFiles(bin);
                         if(m.Remove("vicemon"))manifestDirty=true;
                         continue;
                     }

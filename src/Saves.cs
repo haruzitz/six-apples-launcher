@@ -673,7 +673,7 @@ namespace HaruLauncher
                 {
                     try
                     {
-                        string preserved = Path.Combine(Paths.Ensure(Paths.Cache), "preserve-prof-" + Guid.NewGuid().ToString("N"));
+                        string preserved = Path.Combine(Paths.Ensure(Paths.Cache), "p-" + Guid.NewGuid().ToString("N").Substring(0, 8));
                         bool hasProf = SnapshotProfileSettings(savesDir, preserved);
                         Directory.Delete(savesDir, true);
                         Paths.Ensure(savesDir);
@@ -757,7 +757,7 @@ namespace HaruLauncher
 
         private static int ExtractUnifiedZipToAllTargets(string zipPath)
         {
-            string stage = Path.Combine(Paths.Ensure(Paths.Cache), "restore-" + Guid.NewGuid().ToString("N"));
+            string stage = Path.Combine(Paths.Ensure(Paths.Cache), "r-" + Guid.NewGuid().ToString("N").Substring(0, 8));
             Paths.Ensure(stage);
             int extracted = 0;
             try
@@ -830,7 +830,7 @@ namespace HaruLauncher
                         string dstPart = Path.Combine(targetRoot, part);
                         if (part == "saves")
                         {
-                            string localPreserved = Path.Combine(stage, "_local_prof_" + Guid.NewGuid().ToString("N"));
+                            string localPreserved = Path.Combine(stage, "lp-" + Guid.NewGuid().ToString("N").Substring(0, 8));
                             bool hasLocalProf = !stageHasProfileSettings && SnapshotProfileSettings(dstPart, localPreserved);
 
                             if (Directory.Exists(dstPart))
@@ -1121,8 +1121,8 @@ namespace HaruLauncher
                     if (!Directory.Exists(Path.Combine(source, "saves")) || !Directory.Exists(Path.Combine(source, "storage")))
                         throw new IOException("A origem precisa ter saves e storage do mesmo perfil.");
                     Paths.Ensure(target);
-                    string stamp = Guid.NewGuid().ToString("N");
-                    string stage = Paths.Ensure(Path.Combine(Paths.Cache, "save-transfer-" + stamp));
+                    string stamp = Guid.NewGuid().ToString("N").Substring(0, 8);
+                    string stage = Paths.Ensure(Path.Combine(Paths.Cache, "t-" + stamp));
                     string backup = Paths.Ensure(Path.Combine(Workspace.SavesBackups, "transfer-" + to + "-" + stamp));
                     List<string> moved = new List<string>();
                     List<string> published = new List<string>();

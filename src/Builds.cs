@@ -1913,6 +1913,11 @@ namespace HaruLauncher
                     if (mfgOn && File.Exists(mfgDll))
                         env[pfx + "MFG_UNLOCKER"] = mfgDll;
                 }
+                if (File.Exists(Path.Combine(bin, "streamline", "sl.interposer.dll")))
+                {
+                    if (Essentials.RemoveViceMonFiles(bin))
+                        Log.Write("vicemon.guard", "ViceMon.asi removido para evitar crash DXGI 0x887A002B com NVIDIA Streamline em " + bin);
+                }
             }
 
             string fsrBinDir = Path.Combine(bin, "fsr");

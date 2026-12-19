@@ -39,6 +39,8 @@ namespace HaruLauncher
                 {
                     string esc = Regex.Escape(userName);
                     res = Regex.Replace(res, @"([\\/][Uu]sers[\\/])" + esc + @"(?=[\\/""'\s,}\]]|$)", "$1<USER>", RegexOptions.IgnoreCase);
+                    if (userName.Length >= 3)
+                        res = Regex.Replace(res, @"(?i)(users[_\\/])" + esc + @"(?=[_\\/""'\s,}\]]|$)", "$1<USER>");
                     res = Regex.Replace(res, @"\b" + esc + @"\b", "<USER>", RegexOptions.IgnoreCase);
                 }
                 res = SecretRegex.Replace(res, "$1$2[REDACTED]");
@@ -148,7 +150,7 @@ namespace HaruLauncher
             string[] files = new string[0];
             try { files = Directory.GetFiles(curDir); } catch { }
 
-            if (isDenseCache || files.Length > 40)
+            if (isDenseCache)
             {
                 int cnt;
                 long total;
@@ -163,26 +165,44 @@ namespace HaruLauncher
                 return;
             }
 
-            foreach (string f in files)
+            if (files.Length > 40)
             {
-                if (items.Count >= maxEntries) return;
-                long len = 0;
-                string mtime = "";
-                try
+                long topBytes = 0;
+                foreach (string f in files)
                 {
-                    FileInfo fi = new FileInfo(f);
-                    len = fi.Length;
-                    mtime = fi.LastWriteTimeUtc.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
+                    try { topBytes += new FileInfo(f).Length; } catch { }
                 }
-                catch { }
-                string rel = f.Length > rootNorm.Length ? f.Substring(rootNorm.Length).TrimStart('\\', '/') : Path.GetFileName(f);
                 items.Add(new Dictionary<string, object>
                 {
-                    { "path", SanitizeText(rel) },
-                    { "type", "file" },
-                    { "bytes", len },
-                    { "mtimeUtc", mtime }
+                    { "path", relDir.Length > 0 ? SanitizeText(relDir) : "." },
+                    { "type", "files-summary" },
+                    { "files", files.Length },
+                    { "bytes", topBytes }
                 });
+            }
+            else
+            {
+                foreach (string f in files)
+                {
+                    if (items.Count >= maxEntries) return;
+                    long len = 0;
+                    string mtime = "";
+                    try
+                    {
+                        FileInfo fi = new FileInfo(f);
+                        len = fi.Length;
+                        mtime = fi.LastWriteTimeUtc.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
+                    }
+                    catch { }
+                    string rel = f.Length > rootNorm.Length ? f.Substring(rootNorm.Length).TrimStart('\\', '/') : Path.GetFileName(f);
+                    items.Add(new Dictionary<string, object>
+                    {
+                        { "path", SanitizeText(rel) },
+                        { "type", "file" },
+                        { "bytes", len },
+                        { "mtimeUtc", mtime }
+                    });
+                }
             }
 
             if (depth >= maxDepth) return;
@@ -436,7 +456,7 @@ namespace HaruLauncher
                         { "exe", SanitizeText(Json.Str(Json.Opt(b, "exe"), "")) },
                         { "exeExists", Json.Bool(Json.Opt(b, "exeExists"), false) },
                         { "binEntries", ShallowInventory(binDir, 2, 120) },
-                        { "dataInventory", ShallowInventory(dataDir, 3, 120) },
+                        { "dataInventory", ShallowInventory(dataDir, 5, 160) },
                         { "cacheSummary", new Dictionary<string, object>
                             {
                                 { "shaders", DirStats(Path.Combine(cacheDir, "shaders")) },
@@ -458,7 +478,7 @@ namespace HaruLauncher
                 string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
 
                 List<Dictionary<string, object>> runnerDirs = new List<Dictionary<string, object>>();
-                foreach (string name in new[] { "larp", "vodka", "vodka-launcher", "clancy", "bogdy", "victory", "Kelvaroq", "whiskey", "minixs", "kovak", "LauncherDoRafa" })
+                foreach (string name in new[] { "larp", "LarpCity", "vodka", "vodka-launcher", "VODKA-Launcher", "clancy", "bogdy", "victory", "Kelvaroq", "whiskey", "minixs", "kovak", "LauncherDoRafa" })
                 {
                     string lp = Path.Combine(localApp, name);
                     if (Directory.Exists(lp))
@@ -517,7 +537,7 @@ namespace HaruLauncher
                     { "optimizer", optStatus },
                     { "installedBuilds", installedBuildInfo },
                     { "savesSummary", savesSummary },
-                    { "vaultInventory", ShallowInventory(vaultRoot, 3, 120) },
+                    { "vaultInventory", ShallowInventory(vaultRoot, 5, 160) },
                     { "externalInventory", new Dictionary<string, object>
                         {
                             { "runnerDirs", runnerDirs },
@@ -593,6 +613,37 @@ namespace HaruLauncher
                             {
                                 string entry = "migrations/" + SafeFileToken(Path.GetFileName(migFiles[i]));
                                 WriteZipText(zip, entry, ReadAllSafe(migFiles[i]));
+                            }
+                        }
+                    }
+                    catch { }
+
+                    // Up to 3 newest ViceCrash reports (sanitized, capped to 64 KB each)
+                    try
+                    {
+                        string vcDir = Path.Combine(localApp, "ViceSuite", "ViceCrash");
+                        if (Directory.Exists(vcDir))
+                        {
+                            List<FileInfo> vcFiles = new List<FileInfo>();
+                            foreach (string ext in new[] { "*.json", "*.log" })
+                            {
+                                foreach (string f in Directory.GetFiles(vcDir, ext, SearchOption.AllDirectories))
+                                {
+                                    try { vcFiles.Add(new FileInfo(f)); } catch { }
+                                }
+                            }
+                            vcFiles.Sort(delegate(FileInfo a, FileInfo b)
+                            {
+                                return b.LastWriteTimeUtc.CompareTo(a.LastWriteTimeUtc);
+                            });
+                            int take = Math.Min(3, vcFiles.Count);
+                            for (int i = 0; i < take; i++)
+                            {
+                                string content = ReadAllSafe(vcFiles[i].FullName);
+                                if (content.Length > 65536)
+                                    content = content.Substring(0, 65536) + "\r\n... [truncated at 64 KB]";
+                                string entry = "logs/vicecrash-" + SafeFileToken(vcFiles[i].Name);
+                                WriteZipText(zip, entry, content);
                             }
                         }
                     }

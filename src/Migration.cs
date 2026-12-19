@@ -1014,7 +1014,7 @@ namespace HaruLauncher
             foreach (string r in roots)
             {
                 if (!Directory.Exists(r)) continue;
-                foreach (string known in new[] { "vodka", "vodka-launcher", "com.vodka.launcher", "larp" })
+                foreach (string known in new[] { "vodka", "vodka-launcher", "VODKA-Launcher", "com.vodka.launcher", "larp", "LarpCity" })
                     candidates.Add(Path.Combine(r, known, "launcher-config.json"));
                 try
                 {
@@ -1148,6 +1148,7 @@ namespace HaruLauncher
                 AddDataChildren(addCand, dataDirHint);
 
             AddDataChildren(addCand, Path.Combine(root, "data"));
+            AddDataChildren(addCand, Path.Combine(root, "bin", "data"));
             addCand(Path.Combine(root, "7952987A"));
             addCand(Path.Combine(root, "saves"));
 
@@ -1172,8 +1173,28 @@ namespace HaruLauncher
             {
                 AddDataChildren(addCand, Path.Combine(localApp, "larp", "data"));
                 AddDataChildren(addCand, Path.Combine(appData, "larp", "data"));
+                AddDataChildren(addCand, Path.Combine(localApp, "LarpCity", "data"));
+                AddDataChildren(addCand, Path.Combine(appData, "LarpCity", "data"));
+                addCand(Path.Combine(localApp, "LarpCity", "saves"));
                 AddDataChildren(addCand, Path.Combine(localApp, "vodka", "data"));
+                AddDataChildren(addCand, Path.Combine(localApp, "VODKA-Launcher", "data"));
+                AddDataChildren(addCand, Path.Combine(appData, "VODKA-Launcher", "data"));
                 addCand(Path.Combine(localApp, "larp", "saves"));
+            }
+
+            string userProf = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (!string.IsNullOrEmpty(userProf))
+            {
+                string savedGames = Path.Combine(userProf, "Saved Games");
+                addCand(Path.Combine(savedGames, "GTA VI"));
+                addCand(Path.Combine(savedGames, "larp"));
+                addCand(Path.Combine(savedGames, "vodka"));
+            }
+            string curGame = Builds.GameFolder();
+            if (!string.IsNullOrEmpty(curGame) && !IsInsideSixApples(curGame))
+            {
+                AddDataChildren(addCand, Path.Combine(curGame, "data"));
+                addCand(Path.Combine(curGame, "saves"));
             }
 
             string bestPath = "";
@@ -2663,7 +2684,7 @@ namespace HaruLauncher
                                 string[] profDirs = Directory.GetDirectories(dstSaves, "SettingsProfileSettings*", SearchOption.AllDirectories);
                                 if (profDirs.Length > 0)
                                 {
-                                    preservedProf = Path.Combine(Paths.Ensure(Paths.Cache), "mig-prof-" + Guid.NewGuid().ToString("N"));
+                                    preservedProf = Path.Combine(Paths.Ensure(Paths.Cache), "mig-prof-" + Guid.NewGuid().ToString("N").Substring(0, 8));
                                     Paths.Ensure(preservedProf);
                                     foreach (string pd in profDirs)
                                     {

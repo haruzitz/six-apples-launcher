@@ -31,6 +31,8 @@ namespace HaruLauncher
         private static DateTime _playStartedUtc = DateTime.MinValue;
         private static int _lastTrackedPid;
         private static int _gamePollSkip;
+        private static string _lastSlotErrMsg = "";
+        private static DateTime _lastSlotErrUtc = DateTime.MinValue;
 
         private static readonly object StatusCacheLock = new object();
         private static long _cachedStatusRev = -1;
@@ -549,7 +551,14 @@ namespace HaruLauncher
                     }
                     catch (Exception ex)
                     {
-                        Log.Write("livesync.slot", ex.Message);
+                        string msg = ex.Message ?? "";
+                        DateTime nowUtc = DateTime.UtcNow;
+                        if (msg != _lastSlotErrMsg || (nowUtc - _lastSlotErrUtc).TotalSeconds >= 60)
+                        {
+                            _lastSlotErrMsg = msg;
+                            _lastSlotErrUtc = nowUtc;
+                            Log.Write("livesync.slot", msg);
+                        }
                     }
                 }
             }
@@ -632,23 +641,39 @@ namespace HaruLauncher
 
         private static void CopySlotContainerShared(string srcSlot, string dstSlot)
         {
-            string stage = dstSlot + ".sync-" + Guid.NewGuid().ToString("N");
+            string stageRoot = Paths.Ensure(Path.Combine(Paths.Cache, "s"));
+            string stage = Path.Combine(stageRoot, Guid.NewGuid().ToString("N").Substring(0, 8));
             Paths.Ensure(stage);
             try
             {
-                CopyTreeShared(srcSlot, stage);
+                CopyTreeIntoStage(srcSlot, stage);
                 if (Directory.Exists(dstSlot))
                 {
                     string bak = Path.Combine(Paths.Ensure(Path.Combine(Paths.Backups, "sync-slots")),
-                        Path.GetFileName(dstSlot) + "-" + DateTime.UtcNow.ToString("yyyyMMddHHmmssfff") + "-" + Guid.NewGuid().ToString("N").Substring(0, 6));
-                    Directory.Move(dstSlot, bak);
+                        Path.GetFileName(dstSlot) + "-" + DateTime.UtcNow.ToString("yyMMddHHmmss", CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N").Substring(0, 6));
+                    if (bak.Length < 248)
+                    {
+                        try { Directory.Move(dstSlot, bak); }
+                        catch { Directory.Delete(dstSlot, true); }
+                    }
+                    else
+                    {
+                        try { Directory.Delete(dstSlot, true); } catch { }
+                    }
                     PruneOldSlotBackups();
                 }
                 else
                 {
                     Paths.Ensure(Path.GetDirectoryName(dstSlot));
                 }
-                Directory.Move(stage, dstSlot);
+                try
+                {
+                    Directory.Move(stage, dstSlot);
+                }
+                catch (IOException)
+                {
+                    CopyTreeIntoStage(stage, dstSlot);
+                }
             }
             finally
             {
@@ -656,6 +681,26 @@ namespace HaruLauncher
                 {
                     try { Directory.Delete(stage, true); } catch { }
                 }
+            }
+        }
+
+        private static void CopyTreeIntoStage(string srcDir, string dstDir)
+        {
+            Paths.Ensure(dstDir);
+            foreach (string file in Directory.GetFiles(srcDir))
+            {
+                string dstFile = Path.Combine(dstDir, Path.GetFileName(file));
+                DateTime writeUtc = File.GetLastWriteTimeUtc(file);
+                using (FileStream input = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (FileStream output = new FileStream(dstFile, FileMode.Create, FileAccess.Write, FileShare.None))
+                {
+                    input.CopyTo(output);
+                }
+                File.SetLastWriteTimeUtc(dstFile, writeUtc);
+            }
+            foreach (string sub in Directory.GetDirectories(srcDir))
+            {
+                CopyTreeIntoStage(sub, Path.Combine(dstDir, Path.GetFileName(sub)));
             }
         }
 
@@ -695,8 +740,18 @@ namespace HaruLauncher
         public static void CopyFileShared(string srcFile, string dstFile)
         {
             Paths.Ensure(Path.GetDirectoryName(dstFile));
-            string tmp = dstFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            string tmp = dstFile + ".t" + Guid.NewGuid().ToString("N").Substring(0, 6);
             DateTime writeUtc = File.GetLastWriteTimeUtc(srcFile);
+            if (tmp.Length >= 252)
+            {
+                using (FileStream input = new FileStream(srcFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (FileStream output = new FileStream(dstFile, FileMode.Create, FileAccess.Write, FileShare.None))
+                {
+                    input.CopyTo(output);
+                }
+                File.SetLastWriteTimeUtc(dstFile, writeUtc);
+                return;
+            }
             try
             {
                 using (FileStream input = new FileStream(srcFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
@@ -1105,7 +1160,7 @@ namespace HaruLauncher
                 if (!modified) return false;
 
                 Paths.Ensure(Path.GetDirectoryName(filePath));
-                string tmp = filePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                string tmp = filePath + ".t" + Guid.NewGuid().ToString("N").Substring(0, 6);
                 File.WriteAllLines(tmp, lines.ToArray(), new UTF8Encoding(false));
                 if (File.Exists(filePath))
                 {
