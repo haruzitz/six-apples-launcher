@@ -537,14 +537,13 @@ namespace HaruLauncher
         {
             try
             {
-                LiveSync.Reconcile("pre-migration-backup");
                 if (!HasAnySaveInFolder(SharedVaultRoot)) return "";
                 return CreateUnifiedBackupInternal(string.IsNullOrEmpty(label) ? "antes-da-migracao" : label, false);
             }
             catch (Exception ex)
             {
                 Log.Write("saves.safetybackup", ex.Message);
-                return "";
+                throw;
             }
         }
 

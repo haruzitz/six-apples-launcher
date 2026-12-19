@@ -79,9 +79,60 @@ class ProfileTests
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
     }
 
+    static void MigrationTests()
+    {
+        string fixture = Path.Combine(Path.GetTempPath(), "Haru test source " + Guid.NewGuid().ToString("N"));
+        string sourceSaves = Path.Combine(fixture, "saves");
+        string blob = Path.Combine(sourceSaves, "SARC0000~abcd", "v1", "0");
+        Touch(blob);
+        string pipes = Path.Combine(fixture, "cache", "pipelines");
+        Touch(Path.Combine(pipes, "example.bin"));
+        foreach (string selected in new[] { sourceSaves, pipes })
+        {
+            var scan = Migration.InspectFolder(selected);
+            Check((bool)scan["ok"], "manual migration scan " + selected);
+            var candidate = ((System.Collections.Generic.List<Map>)scan["sources"])[0];
+            Check((string)candidate[selected == pipes ? "cachePath" : "dataPath"] ==
+                (selected == pipes ? Path.GetDirectoryName(pipes) : sourceSaves), "manual folder priority");
+        }
+        string marker = Path.Combine(Saves.SharedVaultRoot, "saves", "old-marker");
+        Touch(marker);
+        var migrate = typeof(Migration).GetMethod("CopySavesAuthoritative", BindingFlags.NonPublic | BindingFlags.Static);
+        try { migrate.Invoke(null, new object[] { sourceSaves, "" }); throw new Exception("Empty slot accepted"); }
+        catch (TargetInvocationException e) { Check(e.InnerException is IOException && File.Exists(marker), "empty slot preserves vault"); }
+        File.WriteAllText(blob, "progress");
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(blob), "manifest"), "SARC0000");
+        string blocked = Path.Combine(Paths.Builds, "blocked", "data", "7952987A", "saves");
+        Touch(blocked);
+        try { migrate.Invoke(null, new object[] { sourceSaves, "blocked" }); throw new Exception("Blocked destination accepted"); }
+        catch (TargetInvocationException e) { Check(e.InnerException is IOException && File.Exists(marker) && File.Exists(blocked), "rollback after second destination failed"); }
+        File.Delete(blocked);
+        migrate.Invoke(null, new object[] { sourceSaves, "" });
+        Check(File.ReadAllText(blob) == "progress" && File.ReadAllText(Path.Combine(Saves.SharedVaultRoot, "saves", "SARC0000~abcd", "v1", "0")) == "progress", "save copied without changing original");
+        Check(Directory.GetFiles(Path.Combine(Paths.Root, "saves", "backups"), "old-marker", SearchOption.AllDirectories).Length > 0, "prior vault retained");
+        File.WriteAllText(Path.Combine(pipes, "example.bin"), "pipeline");
+        var result = Migration.StartMigration(new Map {
+            { "sourcePath", Path.GetDirectoryName(pipes) }, { "targetBuildId", "pw-vodka" },
+            { "migratePipelines", true }, { "migrateConfigs", false }, { "migrateGamePath", false }
+        });
+        Check((bool)result["ok"], "pipeline migration accepted");
+        for (int attempt = 0; attempt < 300; attempt++)
+        {
+            System.Threading.Thread.Sleep(50);
+            var status = Migration.GetMigrationStatus((string)result["taskId"]);
+            Check((bool)status["ok"], status["message"].ToString());
+            if ((string)status["phase"] == "done") break;
+            Check(attempt < 299, "pipeline migration timeout");
+        }
+        Check(File.ReadAllText(Path.Combine(Paths.Builds, "pw-vodka", "cache", "pipelines", "example.bin")) == "pipeline", "pipeline destination");
+        Check(File.ReadAllText(Path.Combine(Saves.SharedVaultRoot, "saves", "SARC0000~abcd", "v1", "0")) == "progress", "pipeline-only keeps save");
+        Console.WriteLine("Migration tests passed");
+    }
+
     static void Run()
     {
         Check(Paths.Root.StartsWith(Path.Combine(Path.GetTempPath(), "Haru test "), StringComparison.OrdinalIgnoreCase), "isolated fixture");
+        if (Environment.GetEnvironmentVariable("HARU_MIGRATION_TEST") == "1") { MigrationTests(); return; }
         string bin = Path.Combine(Paths.Root, "External build");
         string exe = Path.Combine(bin, "vodka-custom.exe");
         Touch(exe);
@@ -417,9 +468,9 @@ class ProfileTests
                   "PrepareDiscordRpcForLaunch deploys discord_rpc.luau, gta6_rpc.exe & clancy config.json");
         }
 
-        // Regression test 4: PortWatch Power Pack (ViceCrash, ViceMon opt-in, PcReadiness, Conflict Shield & Crash Doctor)
-        Check(Essentials.IsModEnabled("crash") && !Essentials.IsModEnabled("vicemon"),
-              "crash defaults ON while vicemon overlay defaults OFF");
+        // Regression test 4: PortWatch Power Pack (ViceCrash, PcReadiness, Conflict Shield & Crash Doctor)
+        Check(Essentials.IsModEnabled("crash"),
+              "crash defaults ON");
         Check(Optimizer.PcReadiness(hw).Count >= 5, "PcReadiness returns >= 5 hardware/system checks");
         var cleanConflicts = Optimizer.ScanModConflicts("clancy");
         Check(cleanConflicts.ContainsKey("ok") && cleanConflicts["issues"] is System.Collections.Generic.List<Map>, "ScanModConflicts returns structured payload");
@@ -776,7 +827,7 @@ class ProfileTests
         File.Delete(Path.Combine(clBin, "mods", "GTM_Host.dll"));
         Essentials.EnsureViseRuntime(clBin);
         Check(File.ReadAllText(Path.Combine(clBin, "vise.ini")).Contains("enable_overlay = false"),
-              "EnsureViseRuntime keeps DX12 overlay off when MenyooDX12/ViceMon is present (0x887A002B shield)");
+              "EnsureViseRuntime keeps DX12 overlay off when MenyooDX12 is present (0x887A002B shield)");
         File.Delete(Path.Combine(clBin, "mods", "MenyooDX12.dll"));
         Essentials.EnsureViseRuntime(clBin);
         Check(File.ReadAllText(Path.Combine(clBin, "vise.ini")).Contains("enable_overlay = true"),

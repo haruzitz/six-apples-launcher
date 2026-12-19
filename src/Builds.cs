@@ -1265,7 +1265,6 @@ namespace HaruLauncher
                    leafLower.Contains("discord-rpc") ||
                    leafLower.Contains("vise-runner") ||
                    leafLower.Contains("vicecrash") ||
-                   leafLower.Contains("vicemon") ||
                    leafLower.Contains("scripthook");
         }
 
@@ -1912,11 +1911,6 @@ namespace HaruLauncher
                     string mfgDll = Path.Combine(bin, "mfg", "MFGUnlocker.dll");
                     if (mfgOn && File.Exists(mfgDll))
                         env[pfx + "MFG_UNLOCKER"] = mfgDll;
-                }
-                if (File.Exists(Path.Combine(bin, "streamline", "sl.interposer.dll")))
-                {
-                    if (Essentials.RemoveViceMonFiles(bin))
-                        Log.Write("vicemon.guard", "ViceMon.asi removido para evitar crash DXGI 0x887A002B com NVIDIA Streamline em " + bin);
                 }
             }
 

@@ -10,7 +10,7 @@ O usuário fala português. O produto é o **Six Apples Launcher**, um launcher 
 - `src/GameSetup.cs` e `web/setup.js` configuram o caminho de `game_scarlett_master.exe` em `game/game.json` (`Builds.GameFolder`). Nunca copie o jogo para dentro do repositório.
 - `src/Builds.cs`, `Catalog.cs`, `Downloads.cs`, `Updates.cs` e `Kelvaroq.cs` gerenciam fontes (BuildWatch, PortWatch VI, actiVIty, Six Apples Picks), download/extração universal, rollback e execução.
 - `src/LocalMods.cs`, `Mods.cs`, `SixMods.cs`, `Saves.cs`, `Settings.cs`, `LiveSync.cs`, `Achievements.cs`, `Essentials.cs` e `TrueKeys.cs` mantêm o **Live Sync** em tempo real entre todos os ports compatíveis, gerenciam a loja dupla de mods, conquistas locais e o runtime VISE (`0.7.1`, com `SanitizeViseNativeMap`).
-- `src/Optimizer.cs`, `PipelineProcess.cs` e `Benchmark.cs` gerenciam pré-compilação nativa multi-thread de pipelines/shaders, VRAM Guard, limpeza segura de RAM e diagnósticos do Crash Doctor (ViceCrash / ViceMon).
+- `src/Optimizer.cs`, `PipelineProcess.cs` e `Benchmark.cs` gerenciam pré-compilação nativa multi-thread de pipelines/shaders, VRAM Guard, limpeza segura de RAM e diagnósticos do Crash Doctor (ViceCrash).
 - `src/AppUpdate.cs` consulta `https://github.com/haruzitz/six-apples-launcher/releases/latest/download/update.json` e valida a assinatura RSA contra `release/public.xml` e SHA-256 do instalador.
 - `build.ps1` enumera explicitamente os arquivos C#. Adicione fontes novas à lista antes de compilar.
 

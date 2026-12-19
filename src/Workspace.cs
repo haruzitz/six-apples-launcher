@@ -35,6 +35,32 @@ namespace HaruLauncher
         public static string MigrationsRoot { get { return Path.Combine(Paths.Root, "backups", "migrations"); } }
         public static string RemovedRoot { get { return Path.Combine(Paths.Root, "backups", "mods-removed"); } }
 
+        // Remove only retired package files in managed directories. Never follow junctions.
+        internal static void CleanRetiredOverlay()
+        {
+            try
+            {
+                RemoveOldPackageFile(Path.Combine(Paths.Cache, "ViceMon-v1.2.0-win64.zip"));
+                RemoveOldPackageFile(Path.Combine(Paths.Cache, "gh-PEVsufferer_ViceMon.json"));
+                foreach (string build in Directory.GetDirectories(BuildsRoot))
+                    foreach (string dir in new[] { "bin/plugins", "bin/native/plugins", "bin/VISE/plugins", "bin/shvi/plugins", "bin/mods", "mods" })
+                        RemoveOldPackageFile(Path.Combine(build, dir, "ViceMon.asi"));
+            }
+            catch (Exception ex) { Log.Write("cleanup.overlay", ex.Message); }
+        }
+
+        private static void RemoveOldPackageFile(string file)
+        {
+            if (!File.Exists(file)) return;
+            try
+            {
+                for (var parent = new DirectoryInfo(Path.GetDirectoryName(file)); parent != null; parent = parent.Parent)
+                    if ((parent.Attributes & FileAttributes.ReparsePoint) != 0) return;
+                File.Delete(file);
+            }
+            catch (Exception ex) { Log.Write("cleanup.overlay", ex.Message); }
+        }
+
         public static void EnsureLayout()
         {
             Paths.EnsureAll();

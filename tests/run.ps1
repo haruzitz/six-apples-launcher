@@ -11,7 +11,7 @@ Copy-Item -LiteralPath (Join-Path $root "saves\presets\prologo-reforma-casa.zip"
 if (Test-Path -LiteralPath (Join-Path $root "web\achievements")) {
   Copy-Item -Path (Join-Path $root "web\achievements\*") -Destination (Join-Path $work "web\achievements") -Force
 }
-foreach ($zip in 'gta6-discord-rpc-windows-x64.zip','VISE-Runner-Bundle-0.7.1-windows-x64.zip','ViceCrash-v1.2.0-win64.zip','ViceMon-v1.2.0-win64.zip') {
+foreach ($zip in 'gta6-discord-rpc-windows-x64.zip','VISE-Runner-Bundle-0.7.1-windows-x64.zip','ViceCrash-v1.2.0-win64.zip') {
   $srcZip = Join-Path $root ("cache\" + $zip)
   if (Test-Path -LiteralPath $srcZip) { Copy-Item -LiteralPath $srcZip -Destination (Join-Path $work ("cache\" + $zip)) -Force }
 }
@@ -19,5 +19,12 @@ foreach ($zip in 'gta6-discord-rpc-windows-x64.zip','VISE-Runner-Bundle-0.7.1-wi
 if ($LASTEXITCODE) { throw "Smoke build failed" }
 if (Get-Process -Name 'vodka*','larp*' -ErrorAction SilentlyContinue) { throw "Close the game first" }
 $env:HARU_TEST_ALLOW_HOST_GAME = '1'
+if ($env:HARU_MIGRATION_TEST -ne '1') {
+  $env:HARU_MIGRATION_TEST = '1'
+  try {
+    & $PSCommandPath
+    if ($LASTEXITCODE) { throw "Migration tests failed" }
+  } finally { Remove-Item Env:HARU_MIGRATION_TEST }
+}
 & "$work\ProfileTests.exe"
 if ($LASTEXITCODE) { throw "Smoke failed ($work)" }

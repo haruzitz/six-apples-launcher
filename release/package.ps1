@@ -28,8 +28,7 @@ New-Item -ItemType Directory -Force cache,"$stage/cache" | Out-Null
 $baselineAssets = @(
   @{ Name='gta6-discord-rpc-windows-x64.zip'; Url='https://github.com/michaelpopi1/GTA-VI-Rich-Presence/releases/download/v1.0.3/gta6-discord-rpc-windows-x64.zip'; Hash='424FAE862FD7728A711862CBC1F115865AECCDED70ADE9C4EEDAB1DBDD9872A1' },
   @{ Name='VISE-Runner-Bundle-0.7.1-windows-x64.zip'; Url='https://github.com/letilav0/VISE/releases/download/v0.7.1/VISE-Runner-Bundle-0.7.1-windows-x64.zip'; Hash='FE435141E72282498AEA1E2E82FD5A4058B3642964179A5935F323EF9100D2AD' },
-  @{ Name='ViceCrash-v1.2.0-win64.zip'; Url='https://github.com/PEVsufferer/ViceCrash/releases/download/v1.2.0/ViceCrash-v1.2.0-win64.zip'; Hash='65CDF5E0C396DB177FBA241D058F922E73400C643BB80134884D17F1C7243826' },
-  @{ Name='ViceMon-v1.2.0-win64.zip'; Url='https://github.com/PEVsufferer/ViceMon/releases/download/v1.2.0/ViceMon-v1.2.0-win64.zip'; Hash='FD612BE2DADC7F7FBE5216814D8E3E6FF9CB19A935BEF525A4D8B87A4CDFC055' }
+  @{ Name='ViceCrash-v1.2.0-win64.zip'; Url='https://github.com/PEVsufferer/ViceCrash/releases/download/v1.2.0/ViceCrash-v1.2.0-win64.zip'; Hash='65CDF5E0C396DB177FBA241D058F922E73400C643BB80134884D17F1C7243826' }
 )
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 foreach ($a in $baselineAssets) {

@@ -3991,7 +3991,7 @@ document.getElementById('achSaveCfgBtn')?.addEventListener('click', async () => 
 
     const items = [];
     if (s.hasSaves) {
-      items.push({ key: 'migrateSaves', checked: true, title: tr('Saves & profile', 'Saves e perfil'), sub: (s.saveSummary ? `${s.saveSummary} (${s.saveFiles} arq.)` : `${s.saveFiles} ${tr('file(s)', 'arquivo(s)')}`) + (shortData ? ` · ${shortData}` : '') });
+      items.push({ key: 'migrateSaves', checked: false, title: tr('Replace saves & profile on all ports (backup retained)', 'Substituir saves e perfil em todos os ports (backup preservado)'), sub: (s.saveSummary ? `${s.saveSummary} (${s.saveFiles} arq.)` : `${s.saveFiles} ${tr('file(s)', 'arquivo(s)')}`) + (shortData ? ` · ${shortData}` : '') });
     }
     if (s.backupZipCount > 0) {
       items.push({ key: 'migrateSaveBackups', checked: true, title: tr('ZIP Save Backups', 'Backups ZIP de saves'), sub: `${s.backupZipCount} arquivo(s) · ${bytes(s.backupZipBytes)}` });

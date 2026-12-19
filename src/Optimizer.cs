@@ -247,24 +247,6 @@ namespace HaruLauncher
                     { "detail", "Use 'Sincronizar tudo' ou inicie o jogo para limpar o ScriptHook antigo." }
                 });
             }
-            if (!string.IsNullOrEmpty(binDir) && Essentials.IsModEnabled("vicemon") && File.Exists(Path.Combine(binDir, "mods", "GTM_Host.dll")))
-            {
-                issues.Add(new Dictionary<string, object> {
-                    { "severity", "warn" },
-                    { "code", "dx12-overlay" },
-                    { "title", "Sobreposição DX12 em conflito" },
-                    { "detail", "Sobreposição DX12 em conflito: ViceMon desativado automaticamente enquanto GTM está ativo para evitar crash DXGI." }
-                });
-            }
-            if (!string.IsNullOrEmpty(binDir) && Essentials.IsModEnabled("vicemon") && Essentials.HasStreamlineViceMonConflict(binDir))
-            {
-                issues.Add(new Dictionary<string, object> {
-                    { "severity", "warn" },
-                    { "code", "dx12-overlay" },
-                    { "title", "ViceMon incompatível com NVIDIA Streamline" },
-                    { "detail", "ViceMon desativado automaticamente nesta build com NVIDIA Streamline para evitar crash DXGI (0x887A002B)." }
-                });
-            }
             if (trainerMenus.Count > 1)
             {
                 issues.Add(new Dictionary<string, object> {

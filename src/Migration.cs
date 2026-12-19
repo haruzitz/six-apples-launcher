@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -679,7 +680,7 @@ namespace HaruLauncher
             "amd_fidelityfx_denoiser_dx12.dll", "nvngx_dlss.dll", "nvngx_dlssg.dll",
             "sl.interposer.dll", "sl.common.dll", "sl.dlss.dll", "sl.dlss_g.dll",
             "zzz_haru_tradutor.dll", "haru_tradutor.dll", "button-icons-dxgi.dll",
-            "larp-button-icons.asi"
+            "larp-button-icons.asi", "ViceMon.asi"
         };
 
         private class MigrationTaskState
@@ -731,7 +732,7 @@ namespace HaruLauncher
             string low = fileName.ToLowerInvariant();
             if (low == "game_scarlett_master.exe") return true;
             return low.Contains("launcher") || low.Contains("setup") || low.Contains("install") ||
-                   low.Contains("uninst") || low.Contains("crash") || low.Contains("vicemon") ||
+                   low.Contains("uninst") || low.Contains("crash") ||
                    low.Contains("watch") || low.Contains("update") || low.Contains("preset");
         }
 
@@ -1144,6 +1145,14 @@ namespace HaruLauncher
                     candidates.Add(norm);
             };
 
+            // A manually chosen save tree must not lose to a larger AppData profile.
+            if (string.Equals(Path.GetFileName(root), "saves", StringComparison.OrdinalIgnoreCase) && HasDirectSaveFiles(root))
+                return root;
+            if (string.IsNullOrEmpty(dataDirHint) && Directory.Exists(Path.Combine(root, "saves")) && HasDirectSaveFiles(Path.Combine(root, "saves")))
+                return root;
+            if (!string.IsNullOrEmpty(dataDirHint) && !IsInsideSixApples(dataDirHint) &&
+                (HasDirectSaveFiles(dataDirHint) || HasDirectSaveFiles(Path.Combine(dataDirHint, "saves"))))
+                return dataDirHint;
             if (!string.IsNullOrEmpty(dataDirHint))
                 AddDataChildren(addCand, dataDirHint);
 
@@ -1288,6 +1297,10 @@ namespace HaruLauncher
                     candidates.Add(norm);
             };
 
+            if (string.Equals(Path.GetFileName(root), "cache", StringComparison.OrdinalIgnoreCase) &&
+                Directory.Exists(Path.Combine(root, "pipelines"))) return root;
+            if (!string.IsNullOrEmpty(cacheDirHint) && !IsInsideSixApples(cacheDirHint) &&
+                Directory.Exists(Path.Combine(cacheDirHint, "pipelines"))) return cacheDirHint;
             if (!string.IsNullOrEmpty(cacheDirHint)) addCand(cacheDirHint);
             string c1 = Path.Combine(root, "cache");
             addCand(c1);
@@ -1976,6 +1989,9 @@ namespace HaruLauncher
             }
 
             List<Dictionary<string, object>> found = new List<Dictionary<string, object>>();
+            if (string.Equals(Path.GetFileName(full), "pipelines", StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(Path.GetFileName(Path.GetDirectoryName(full)), "cache", StringComparison.OrdinalIgnoreCase))
+                full = Path.GetDirectoryName(full);
             bool looksLikeRafaRoot = File.Exists(Path.Combine(full, "LauncherDoRafa.exe")) ||
                                      Directory.Exists(Path.Combine(full, "Backups de saves"));
 
@@ -2103,7 +2119,7 @@ namespace HaruLauncher
             if (consoleHint.Length == 0)
                 consoleHint = Json.Str(Json.Opt(cand, "consoleTarget"), "");
 
-            bool doSaves = Json.Bool(Json.Opt(body, "migrateSaves"), true);
+            bool doSaves = Json.Bool(Json.Opt(body, "migrateSaves"), false);
             bool doBackups = Json.Bool(Json.Opt(body, "migrateSaveBackups"), true);
             bool doPort = Json.Bool(Json.Opt(body, "migratePortBinaries"), false);
             bool doShaders = Json.Bool(Json.Opt(body, "migrateShaders"), true);
@@ -2124,6 +2140,12 @@ namespace HaruLauncher
             if (doPort && exePath.Length == 0) doPort = false;
 
             string effectiveTarget = (string.IsNullOrEmpty(reqTarget) || reqTarget == "__import__") ? suggestedId : reqTarget;
+            if (string.IsNullOrWhiteSpace(effectiveTarget) || effectiveTarget.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                effectiveTarget != effectiveTarget.TrimEnd('.', ' '))
+            {
+                res["error"] = "Destino de migração inválido.";
+                return res;
+            }
             if (doPort && reqTarget == "__import__")
             {
                 string existingBuildDir = Workspace.BuildFolder(effectiveTarget);
@@ -2143,7 +2165,7 @@ namespace HaruLauncher
             if (doPipelines) estBytes += Convert.ToInt64(Json.Opt(cand, "pipelineBytes") ?? 0L);
             if (doDstorage) estBytes += Convert.ToInt64(Json.Opt(cand, "dstorageBytes") ?? 0L);
             if (doImages) estBytes += Convert.ToInt64(Json.Opt(cand, "imageBytes") ?? 0L);
-            if (doShaders || doPipelines || doImages) estBytes += Convert.ToInt64(Json.Opt(cand, "extraCacheBytes") ?? 0L);
+            if ((doShaders || doPipelines || doImages) && string.Equals(Path.GetFileName(Json.Str(Json.Opt(cand, "cachePath"), "")), "cache", StringComparison.OrdinalIgnoreCase)) estBytes += Convert.ToInt64(Json.Opt(cand, "extraCacheBytes") ?? 0L);
             try
             {
                 string rootDrive = Path.GetPathRoot(Path.GetFullPath(Paths.Builds));
@@ -2181,39 +2203,53 @@ namespace HaruLauncher
             {
                 try
                 {
-                    // 1. Pre-migration ZIP backup of any existing Six Apples saves
-                    if (doSaves)
+                    lock (Updates.FilesLock)
                     {
-                        SetTaskState(state, "backup", 5, "Criando backup automático dos saves atuais…", "");
-                        string bkp = Saves.CreateSafetyBackup("antes-da-migracao");
-                        if (!string.IsNullOrEmpty(bkp))
+                        if (Builds.GamePid != 0 || LiveSync.AnyRunnerProcessOpen())
+                            throw new IOException("Feche o jogo antes de migrar.");
+                        string selectedCache = Json.Str(Json.Opt(cand, "cachePath"), "");
+                        if (doPipelines && cacheHint.Length > 0 &&
+                            (!string.Equals(cacheHint, selectedCache, StringComparison.OrdinalIgnoreCase) ||
+                             !Directory.Exists(Path.Combine(selectedCache, "pipelines"))))
+                            throw new IOException("Origem de pipelines alterada. Selecione novamente.");
+                        string selectedData = Json.Str(Json.Opt(cand, "dataPath"), "");
+                        if (doSaves && (!Directory.Exists(selectedData) || (dataHint.Length > 0 &&
+                            !string.Equals(dataHint, selectedData, StringComparison.OrdinalIgnoreCase))))
+                            throw new IOException("Origem de saves alterada. Selecione novamente.");
+                        // 1. Pre-migration ZIP backup of any existing Six Apples saves
+                        if (doSaves)
                         {
-                            state.BackupPath = bkp;
-                            AddSummary(state, "Backup automático criado antes da migração: " + Path.GetFileName(bkp));
+                            SetTaskState(state, "backup", 5, "Criando backup automático dos saves atuais…", "");
+                            string bkp = Saves.CreateSafetyBackup("antes-da-migracao");
+                            if (!string.IsNullOrEmpty(bkp))
+                            {
+                                state.BackupPath = bkp;
+                                AddSummary(state, "Backup automático criado antes da migração: " + Path.GetFileName(bkp));
+                            }
                         }
+
+                        if (state.CancelRequested) { FinishCanceled(state); return; }
+
+                        // 2. Game path reference
+                        string gamePath = Json.Str(Json.Opt(cand, "gamePath"), "");
+                        if (doGame && !string.IsNullOrEmpty(gamePath) && GameSetup.Valid(gamePath) && string.IsNullOrEmpty(Builds.GameFolder()))
+                        {
+                            SetTaskState(state, "game", 10, "Registrando pasta do GTA VI…", gamePath);
+                            GameSetup.Handle("save", gamePath);
+                            AddSummary(state, "Pasta do GTA VI configurada automaticamente: " + gamePath);
+                        }
+
+                        // 3. Saves + storage + Save backups
+                        string dataPath = Json.Str(Json.Opt(cand, "dataPath"), "");
+                        if (doSaves && !string.IsNullOrEmpty(dataPath) && Directory.Exists(dataPath))
+                        {
+                            SetTaskState(state, "saves", 16, "Copiando saves e dados persistentes…", dataPath);
+                            int copiedSaves = CopySavesAuthoritative(dataPath, effectiveTarget);
+                            if (copiedSaves > 0)
+                                AddSummary(state, copiedSaves + " arquivo(s) de save/perfil copiados para o cofre unificado");
+                        }
+
                     }
-
-                    if (state.CancelRequested) { FinishCanceled(state); return; }
-
-                    // 2. Game path reference
-                    string gamePath = Json.Str(Json.Opt(cand, "gamePath"), "");
-                    if (doGame && !string.IsNullOrEmpty(gamePath) && GameSetup.Valid(gamePath) && string.IsNullOrEmpty(Builds.GameFolder()))
-                    {
-                        SetTaskState(state, "game", 10, "Registrando pasta do GTA VI…", gamePath);
-                        GameSetup.Handle("save", gamePath);
-                        AddSummary(state, "Pasta do GTA VI configurada automaticamente: " + gamePath);
-                    }
-
-                    // 3. Saves + storage + Save backups
-                    string dataPath = Json.Str(Json.Opt(cand, "dataPath"), "");
-                    if (doSaves && !string.IsNullOrEmpty(dataPath) && Directory.Exists(dataPath))
-                    {
-                        SetTaskState(state, "saves", 16, "Copiando saves e dados persistentes…", dataPath);
-                        int copiedSaves = CopySavesAuthoritative(dataPath, effectiveTarget);
-                        if (copiedSaves > 0)
-                            AddSummary(state, copiedSaves + " arquivo(s) de save/perfil copiados para o cofre unificado");
-                    }
-
                     string backupsDir = Json.Str(Json.Opt(cand, "saveBackupsDir"), "");
                     if (doBackups && !string.IsNullOrEmpty(backupsDir) && Directory.Exists(backupsDir))
                     {
@@ -2310,7 +2346,7 @@ namespace HaruLauncher
                             }
                         }
 
-                        if (doShaders || doPipelines || doImages)
+                        if ((doShaders || doPipelines || doImages) && string.Equals(Path.GetFileName(cacheSrc), "cache", StringComparison.OrdinalIgnoreCase))
                         {
                             try
                             {
@@ -2333,7 +2369,7 @@ namespace HaruLauncher
                                 {
                                     string subName = Path.GetFileName(extraSub);
                                     string lowSub = subName.ToLowerInvariant();
-                                    if (lowSub == "shaders" || lowSub == "pipelines" || lowSub == "dstorage" || lowSub == "images")
+                                    if (lowSub == "data" || lowSub == "saves" || lowSub == "storage" || lowSub == "shaders" || lowSub == "pipelines" || lowSub == "dstorage" || lowSub == "images")
                                         continue;
                                     string dExtra = Path.Combine(cacheDst, subName);
                                     foreach (string f in Directory.GetFiles(extraSub, "*", SearchOption.AllDirectories))
@@ -2466,8 +2502,8 @@ namespace HaruLauncher
                             if (copiedDs > 0) catParts.Add(copiedDs + " dstorage");
                             if (copiedEx > 0) catParts.Add(copiedEx + " extra(s)");
                             string detail = catParts.Count > 0 ? (" [" + string.Join(", ", catParts.ToArray()) + "]") : "";
-                            string failNote = failCount > 0 ? (" (" + failCount + " falha(s) no log)") : "";
-                            AddSummary(state, "Cache migrado para " + cacheDst + ": " + doneCount + " arquivo(s) (" + Fmt.Bytes(totalBytes) + ")" + detail + failNote);
+                            if (failCount > 0) throw new IOException("Cache incompleto. Falhas de cópia: " + failCount);
+                            AddSummary(state, "Cache migrado para " + cacheDst + ": " + doneCount + " arquivo(s) (" + Fmt.Bytes(totalBytes) + ")" + detail);
                         }
                     }
 
@@ -2669,104 +2705,100 @@ namespace HaruLauncher
 
                 if (srcFiles.Count > 0)
                 {
-                    bool srcHasProf = Directory.GetDirectories(srcSavesDir, "SettingsProfileSettings*", SearchOption.AllDirectories).Length > 0;
-                    DateTime migrateStampUtc = DateTime.UtcNow;
+                    if (!Directory.GetDirectories(srcSavesDir, "SARC*", SearchOption.AllDirectories)
+                        .Any(slot => Directory.GetFiles(slot, "0", SearchOption.AllDirectories).Any(f => new FileInfo(f).Length > 0 && File.Exists(Path.Combine(Path.GetDirectoryName(f), "manifest")))))
+                        throw new IOException("Nenhum slot SARC com progresso encontrado. Selecione a pasta saves completa.");
 
-                    foreach (string dstRoot in rootsToPush)
+                    string batch = Paths.Ensure(Path.Combine(Workspace.SavesBackups, "mig-" + Guid.NewGuid().ToString("N").Substring(0, 12)));
+                    var swaps = new List<string[]>();
+                    foreach (string root in rootsToPush.Distinct(StringComparer.OrdinalIgnoreCase))
                     {
-                        string dstSaves = Path.Combine(dstRoot, "saves");
-                        string preservedProf = null;
-                        bool hasPreservedProf = false;
-                        if (!srcHasProf && Directory.Exists(dstSaves))
+                        string live = Path.Combine(root, "saves");
+                        string stage = Paths.Ensure(Path.Combine(batch, swaps.Count + "-new"));
+                        string previous = Path.Combine(batch, swaps.Count + "-old");
+                        swaps.Add(new[] { live, stage, previous });
+                        File.WriteAllText(previous + ".txt", live);
+                        foreach (string file in srcFiles)
                         {
-                            try
+                            string relative = file.Substring(srcSavesDir.Length).TrimStart(Path.DirectorySeparatorChar);
+                            string dest = Path.Combine(stage, relative);
+                            if (Path.Combine(live, relative).Length >= 260)
+                                throw new PathTooLongException("Caminho de save muito longo.");
+                            Paths.Ensure(Path.GetDirectoryName(dest));
+                            using (var input = File.OpenRead(file))
+                            using (var output = File.Open(dest, FileMode.CreateNew, FileAccess.Write))
                             {
-                                string[] profDirs = Directory.GetDirectories(dstSaves, "SettingsProfileSettings*", SearchOption.AllDirectories);
-                                if (profDirs.Length > 0)
+                                input.CopyTo(output);
+                                output.Flush(true);
+                                if (output.Length != input.Length) throw new IOException("Cópia incompleta.");
+                            }
+                        }
+                        if (Directory.Exists(live) && Directory.GetDirectories(srcSavesDir, "SettingsProfileSettings*", SearchOption.AllDirectories).Length == 0)
+                        {
+                            foreach (string profile in Directory.GetDirectories(live, "SettingsProfileSettings*", SearchOption.AllDirectories))
+                            foreach (string file in Directory.GetFiles(profile, "*", SearchOption.AllDirectories))
+                            {
+                                string dest = Path.Combine(stage, file.Substring(live.Length + 1));
+                                Paths.Ensure(Path.GetDirectoryName(dest));
+                                File.Copy(file, dest);
+                            }
+                        }
+                        Saves.EnsureConnectedStorageBlobs(stage);
+                    }
+                    string storage = Path.Combine(srcDataRoot, "storage");
+                    if (Directory.Exists(storage))
+                    {
+                        foreach (string root in new[] { vault, targetPort79 }.Distinct(StringComparer.OrdinalIgnoreCase))
+                        {
+                            if (string.IsNullOrEmpty(root)) continue;
+                            string live = Path.Combine(root, "storage");
+                            string stage = Paths.Ensure(Path.Combine(batch, swaps.Count + "-new"));
+                            string previous = Path.Combine(batch, swaps.Count + "-old");
+                            swaps.Add(new[] { live, stage, previous });
+                            File.WriteAllText(previous + ".txt", live);
+                            foreach (string tree in new[] { live, storage })
+                            {
+                                if (!Directory.Exists(tree)) continue;
+                                foreach (string file in Directory.GetFiles(tree, "*", SearchOption.AllDirectories))
                                 {
-                                    preservedProf = Path.Combine(Paths.Ensure(Paths.Cache), "mig-prof-" + Guid.NewGuid().ToString("N").Substring(0, 8));
-                                    Paths.Ensure(preservedProf);
-                                    foreach (string pd in profDirs)
-                                    {
-                                        string relProf = pd.Substring(dstSaves.Length).TrimStart('\\', '/');
-                                        foreach (string pf in Directory.GetFiles(pd, "*", SearchOption.AllDirectories))
-                                        {
-                                            string relFile = pf.Substring(pd.Length).TrimStart('\\', '/');
-                                            string outTmp = Path.Combine(preservedProf, relProf, relFile);
-                                            Paths.Ensure(Path.GetDirectoryName(outTmp));
-                                            CopyFileSafeRead(pf, outTmp);
-                                            hasPreservedProf = true;
-                                        }
-                                    }
+                                    if (tree == storage && (file.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase) ||
+                                        file.EndsWith(".lock", StringComparison.OrdinalIgnoreCase))) continue;
+                                    string dest = Path.Combine(stage, file.Substring(tree.Length + 1));
+                                    Paths.Ensure(Path.GetDirectoryName(dest));
+                                    File.Copy(file, dest, true);
                                 }
                             }
-                            catch { hasPreservedProf = false; }
                         }
-
-                        if (Directory.Exists(dstSaves))
+                    }
+                    int installed = 0;
+                    try
+                    {
+                        foreach (var swap in swaps)
                         {
-                            try { Directory.Delete(dstSaves, true); } catch { }
+                            if (Directory.Exists(swap[0])) Directory.Move(swap[0], swap[2]);
+                            Directory.Move(swap[1], swap[0]);
+                            installed++;
                         }
-                        Paths.Ensure(dstSaves);
-
-                        foreach (string f in srcFiles)
+                    }
+                    catch
+                    {
+                        for (int i = Math.Min(installed, swaps.Count - 1); i >= 0; --i)
                         {
-                            string rel = f.Substring(srcSavesDir.Length).TrimStart('\\', '/');
-                            string dst = Path.Combine(dstSaves, rel);
-                            Paths.Ensure(Path.GetDirectoryName(dst));
-                            CopyFileSafeRead(f, dst);
-                            try { File.SetLastWriteTimeUtc(dst, migrateStampUtc); } catch { }
-                        }
-
-                        if (hasPreservedProf && Directory.Exists(preservedProf))
-                        {
+                            var swap = swaps[i];
                             try
                             {
-                                foreach (string pf in Directory.GetFiles(preservedProf, "*", SearchOption.AllDirectories))
-                                {
-                                    string relP = pf.Substring(preservedProf.Length).TrimStart('\\', '/');
-                                    string dstP = Path.Combine(dstSaves, relP);
-                                    if (!File.Exists(dstP))
-                                    {
-                                        Paths.Ensure(Path.GetDirectoryName(dstP));
-                                        CopyFileSafeRead(pf, dstP);
-                                        try { File.SetLastWriteTimeUtc(dstP, migrateStampUtc); } catch { }
-                                    }
-                                }
+                                if (i < installed) Directory.Move(swap[0], swap[1]);
+                                if (Directory.Exists(swap[2])) Directory.Move(swap[2], swap[0]);
                             }
-                            catch { }
+                            catch (Exception err) { Log.Write("migration.rollback", batch + " " + err.Message); }
                         }
-                        if (!string.IsNullOrEmpty(preservedProf) && Directory.Exists(preservedProf))
-                        {
-                            try { Directory.Delete(preservedProf, true); } catch { }
-                        }
-
-                        Saves.EnsureConnectedStorageBlobs(dstSaves);
+                        throw;
                     }
                     count += srcFiles.Count;
                 }
             }
 
-            string srcStorage = Path.Combine(srcDataRoot, "storage");
-            if (Directory.Exists(srcStorage))
-            {
-                foreach (string f in Directory.GetFiles(srcStorage, "*", SearchOption.AllDirectories))
-                {
-                    string leaf = Path.GetFileName(f);
-                    if (leaf.EndsWith(".lock", StringComparison.OrdinalIgnoreCase) || leaf.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) continue;
-                    string rel = f.Substring(srcStorage.Length).TrimStart('\\', '/');
-                    string dstVault = Path.Combine(vault, "storage", rel);
-                    Paths.Ensure(Path.GetDirectoryName(dstVault));
-                    CopyFileSafeRead(f, dstVault);
-                    if (targetPort79.Length > 0)
-                    {
-                        string dstPort = Path.Combine(targetPort79, "storage", rel);
-                        Paths.Ensure(Path.GetDirectoryName(dstPort));
-                        CopyFileSafeRead(f, dstPort);
-                    }
-                    count++;
-                }
-            }
+            if (count == 0) throw new IOException("Nenhum save importável encontrado.");
             return count;
         }
 
@@ -2793,6 +2825,7 @@ namespace HaruLauncher
                 string name = Path.GetFileName(f);
                 string ext = Path.GetExtension(name).ToLowerInvariant();
 
+                if (name.Equals("ViceMon.asi", StringComparison.OrdinalIgnoreCase)) continue;
                 if (lower.StartsWith("cache/") || lower.StartsWith("data/") || lower.StartsWith("logs/") ||
                     lower.StartsWith("saves/") || lower.StartsWith("backups") || lower.StartsWith(".git/"))
                     continue;

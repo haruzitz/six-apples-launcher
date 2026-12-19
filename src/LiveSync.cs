@@ -445,7 +445,7 @@ namespace HaruLauncher
             }
         }
 
-        private static bool AnyRunnerProcessOpen()
+        internal static bool AnyRunnerProcessOpen()
         {
             foreach (string name in new[] { "clancy", "larp", "vodka", "vodka-custom", "kovak", "tequila", "whiskey-hybrid", "whiskey-hybrid-compat", "minixs", "victory", "victory-amd", "sherex", "donnie", "kelvaroq", "kelvaroq-cli", "kelvaroq-engine" })
             {

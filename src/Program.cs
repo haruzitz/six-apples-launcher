@@ -346,6 +346,7 @@ namespace HaruLauncher
 
             Paths.EnsureAll();
             Workspace.EnsureLayout();
+            Workspace.CleanRetiredOverlay();
             Builds.CleanupTrashAsync();
             Migration.WriteFolderMapDoc();
             Log.Write("app", "SIX APPLES iniciado em " + Paths.Root);

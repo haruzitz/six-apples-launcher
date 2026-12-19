@@ -38,11 +38,9 @@ public static class Essentials {
     internal static readonly Package viseRunner=new Package("vise","letilav0/VISE","0.7.1","VISE-Runner-Bundle-0.7.1-windows-x64.zip","FE435141E72282498AEA1E2E82FD5A4058B3642964179A5935F323EF9100D2AD");
     internal static readonly Package discordRpc=new Package("rpc","michaelpopi1/GTA-VI-Rich-Presence","1.0.3","gta6-discord-rpc-windows-x64.zip","424FAE862FD7728A711862CBC1F115865AECCDED70ADE9C4EEDAB1DBDD9872A1");
     internal static readonly Package viceCrash=new Package("crash","PEVsufferer/ViceCrash","1.2.0","ViceCrash-v1.2.0-win64.zip","65CDF5E0C396DB177FBA241D058F922E73400C643BB80134884D17F1C7243826");
-    internal static readonly Package viceMon=new Package("vicemon","PEVsufferer/ViceMon","1.2.0","ViceMon-v1.2.0-win64.zip","FD612BE2DADC7F7FBE5216814D8E3E6FF9CB19A935BEF525A4D8B87A4CDFC055");
     internal static readonly Package[] baseline={
         discordRpc,
-        viceCrash,
-        viceMon
+        viceCrash
     };
     public static bool IsModEnabled(string id){
         if(id=="keys"||id=="icons"||id=="hook"||id=="native")
@@ -56,41 +54,6 @@ public static class Essentials {
     static readonly string[] styles={"Keyboard","Xbox","PlayStation"};
     static string Field(Map m,string key){return m==null?"":Json.Str(Json.Opt(m,key),"");}
     static readonly object gate=new object();
-    static int _nvidiaHostCache=-1;
-    internal static bool HasStreamlineViceMonConflict(string bin){
-        if(string.IsNullOrEmpty(bin))return false;
-        if(!File.Exists(Path.Combine(bin,"streamline","sl.interposer.dll")))return false;
-        if(_nvidiaHostCache<0){
-            try{
-                string gpuName=Json.Str(Json.PathGetRaw(Hardware.Report(),"gpu.name"),"");
-                _nvidiaHostCache=Hardware.VendorOf(gpuName)=="nvidia"?1:0;
-            }catch{return false;}
-        }
-        return _nvidiaHostCache==1;
-    }
-    internal static bool RemoveViceMonFiles(string bin){
-        if(string.IsNullOrEmpty(bin))return false;
-        bool deleted=false;
-        var paths=new List<string>{
-            Path.Combine(VisePluginDir(bin),"ViceMon.asi"),
-            Path.Combine(bin,"mods","ViceMon.asi")
-        };
-        try{
-            string parent=Path.GetDirectoryName(bin.TrimEnd('\\','/'));
-            if(!string.IsNullOrEmpty(parent))paths.Add(Path.Combine(parent,"mods","ViceMon.asi"));
-        }catch{}
-        foreach(string fp in paths){
-            try{
-                if(File.Exists(fp)){
-                    File.Delete(fp);
-                    deleted=true;
-                }
-            }catch(Exception ex){
-                Log.Write("vicemon.guard","Falha ao remover "+fp+": "+ex.Message);
-            }
-        }
-        return deleted;
-    }
     static Dictionary<string,Package> latest=new Dictionary<string,Package>();
     static List<Map> catalog=new List<Map>();
     static bool checking;
@@ -329,14 +292,13 @@ public static class Essentials {
             string iniPath=Path.Combine(bin,"vise.ini");
             string pDir=VisePluginDir(bin);
             bool hasGtm=File.Exists(Path.Combine(bin,"mods","GTM_Host.dll"));
-            bool hasViceMon=File.Exists(Path.Combine(pDir,"ViceMon.asi"));
             bool hasMenyoo=File.Exists(Path.Combine(bin,"mods","MenyooDX12.dll"));
             bool needLuauOverlay=File.Exists(Path.Combine(bin,"scripts","vi_emotes.luau"));
-            bool needViceHookOverlay=needLuauOverlay||(!hasGtm&&!hasViceMon&&!hasMenyoo&&
+            bool needViceHookOverlay=needLuauOverlay||(!hasGtm&&!hasMenyoo&&
                 (File.Exists(Path.Combine(pDir,"LeonidaVoices.asi"))||
                  File.Exists(Path.Combine(pDir,"VicePhone.asi"))));
             bool disableOverlay=!needViceHookOverlay&&
-                (hasGtm||hasViceMon||hasMenyoo||!File.Exists(Path.Combine(pDir,"vise-menu.asi")));
+                (hasGtm||hasMenyoo||!File.Exists(Path.Combine(pDir,"vise-menu.asi")));
             bool needLuauScripts=File.Exists(Path.Combine(pDir,"vise-luau.asi"))&&
                 Directory.Exists(Path.Combine(bin,"scripts"))&&
                 Directory.GetFiles(Path.Combine(bin,"scripts"),"*.luau").Length>0;
@@ -426,10 +388,6 @@ public static class Essentials {
         if(id=="crash"){
             string asiPath=Path.Combine(VisePluginDir(bin),"ViceCrash.asi");
             return File.Exists(asiPath)&&m.ContainsKey("crash")?Field(m,"crash"):"";
-        }
-        if(id=="vicemon"){
-            string asiPath=Path.Combine(VisePluginDir(bin),"ViceMon.asi");
-            return File.Exists(asiPath)&&m.ContainsKey("vicemon")?Field(m,"vicemon"):"";
         }
         foreach(string name in Files(id,bin)){
             string path=Path.Combine(bin,name);
@@ -569,11 +527,6 @@ public static class Essentials {
                     if(!File.Exists(uiDst)||TrueKeys.Hash(uiDst)!=Sha256Bytes(uiBytes))File.WriteAllBytes(uiDst,uiBytes);
                 }
                 m["crash"]=p.Version;
-            }else if(p.Id=="vicemon"){
-                var asi=zip.GetEntry("ViceMon.asi");
-                if(asi==null||asi.Length==0)throw new IOException("Invalid package: ViceMon.asi");
-                using(var s=asi.Open())using(var ms=new MemoryStream()){s.CopyTo(ms);Put(Path.Combine(pDir,"ViceMon.asi"),ms.ToArray(),backup,undo);}
-                m["vicemon"]=p.Version;
             }
         }
     }
@@ -656,7 +609,7 @@ public static class Essentials {
             string backup=Path.Combine(Paths.Backups,"essentials",Guid.NewGuid().ToString("N"));
             bool manifestDirty=false;
             try{
-                if(bin!=""&&(IsModEnabled("native")||IsModEnabled("rpc")||IsModEnabled("crash")||IsModEnabled("vicemon")||IsF10Runner(id,bin)||HasActiveHostOrLuauMods()))
+                if(bin!=""&&(IsModEnabled("native")||IsModEnabled("rpc")||IsModEnabled("crash")||IsF10Runner(id,bin)||HasActiveHostOrLuauMods()))
                     EnsureViseRuntime(bin);
                 bool vise=Vise(bin);
                 bool skipLegacyHook=IsF10Runner(id,bin)||HasActiveHostOrLuauMods();
@@ -698,11 +651,6 @@ public static class Essentials {
                         continue;
                     }
                     if(!modOn){
-                        if(p.Id=="vicemon"){
-                            RemoveViceMonFiles(bin);
-                            if(m.Remove("vicemon"))manifestDirty=true;
-                            continue;
-                        }
                         if(p.Id=="native"){
                             string asi=Path.Combine(NativeDir(bin),"NativeSettings.asi");
                             string off=asi+".disabled";
@@ -718,9 +666,6 @@ public static class Essentials {
                                 if(File.Exists(fp))File.Delete(fp);
                             }
                             if(m.Remove("crash"))manifestDirty=true;
-                        }else if(p.Id=="vicemon"){
-                            RemoveViceMonFiles(bin);
-                            if(m.Remove("vicemon"))manifestDirty=true;
                         }else if(p.Id=="icons"){
                             foreach(string fn in Files("icons",bin)){
                                 string fp=Path.Combine(bin,fn);
@@ -729,11 +674,6 @@ public static class Essentials {
                             }
                             if(m.Remove("icons"))manifestDirty=true;
                         }
-                        continue;
-                    }
-                    if(p.Id=="vicemon"&&(File.Exists(Path.Combine(bin,"mods","GTM_Host.dll"))||HasStreamlineViceMonConflict(bin))){
-                        RemoveViceMonFiles(bin);
-                        if(m.Remove("vicemon"))manifestDirty=true;
                         continue;
                     }
                     if(p.Id=="native"){
@@ -761,7 +701,7 @@ public static class Essentials {
                     if(p.Id=="native")RemoveOtherProvider(bin,m,vise,backup,undo);
                     Paths.Ensure(backup);
                     if(p.Id=="rpc"){DeployRpc(id,bin,m,target,backup,undo);continue;}
-                    if(p.Id=="crash"||p.Id=="vicemon"){DeployVicePlugin(bin,m,target,backup,undo);continue;}
+                    if(p.Id=="crash"){DeployVicePlugin(bin,m,target,backup,undo);continue;}
                     Deploy(bin,m,target,style,backup,undo);
                 }
                 if(bin!="")EnsureViseOverlaySafety(bin);
@@ -920,7 +860,7 @@ public static class Essentials {
         }catch{return "";}
     }
     static void ToggleMod(string modId,string buildId,bool enabled,string style){
-        if(modId!="keys"&&modId!="icons"&&modId!="native"&&modId!="rpc"&&modId!="crash"&&modId!="vicemon")throw new IOException("Unknown mod: "+modId);
+        if(modId!="keys"&&modId!="icons"&&modId!="native"&&modId!="rpc"&&modId!="crash")throw new IOException("Unknown mod: "+modId);
         if(modId=="keys"||modId=="icons"||modId=="native")Config.Set("essentials.enabled.retired."+modId,enabled);
         else Config.Set("essentials.enabled."+modId,enabled);
         var targets=new List<string>();
