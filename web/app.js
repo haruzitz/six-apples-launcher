@@ -4025,7 +4025,9 @@ document.getElementById('achSaveCfgBtn')?.addEventListener('click', async () => 
       <label class="mig-check-item">
         <input type="checkbox" data-mig-opt="${esc(it.key)}" ${it.checked ? 'checked' : ''}>
         <div><strong>${esc(it.title)}</strong><small>${esc(it.sub)}</small></div>
-      </label>`).join('');
+      </label>`).join('') + (!s.hasSaves
+      ? `<div class="muted small-text" style="margin-top:8px;line-height:1.45">${esc(tr('No saves were found inside this folder. If your saves are elsewhere, click "Browse my port / launcher folder…" and select the data or saves folder directly.', 'Nenhum save encontrado nesta pasta. Se seus saves estiverem em outro lugar, clique em "Escolher pasta do meu port / launcher…" e selecione diretamente a pasta data ou saves.'))}</div>`
+      : '');
 
     checkList.querySelectorAll('input[type="checkbox"]').forEach(el => {
       el.onchange = updateTargetAndDisk;
@@ -4225,6 +4227,33 @@ document.getElementById('achSaveCfgBtn')?.addEventListener('click', async () => 
   ['btnOpenMigrateTop', 'btnOpenMigrateBuilds', 'btnOpenMigrateSaves'].forEach(id => {
     document.getElementById(id)?.addEventListener('click', openMigrationModal);
   });
+
+  async function runExportDiagnostics(btn, statusEl) {
+    if (!btn) return;
+    const prevText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = tr('Generating ZIP…', 'Gerando ZIP…');
+    if (statusEl) statusEl.textContent = tr('Collecting logs and configs…', 'Coletando logs e configurações…');
+    try {
+      const r = await api('/api/diagnostics/export', { method: 'POST', body: { openFolder: true } });
+      if (!r || !r.ok) throw new Error((r && r.error) || tr('Failed to export diagnostics.', 'Falha ao gerar diagnóstico.'));
+      const msg = `${r.fileName} (${r.sizeLabel})`;
+      if (statusEl) statusEl.textContent = tr('Saved: ', 'Gerado: ') + msg;
+      toast(tr('Diagnostic ZIP created: ', 'ZIP de diagnóstico criado: ') + msg, 'ok');
+    } catch (e) {
+      if (statusEl) statusEl.textContent = e.message || tr('Export failed.', 'Falha ao gerar diagnóstico.');
+      toast(e.message || tr('Export failed.', 'Falha ao gerar diagnóstico.'), 'err');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = prevText;
+    }
+  }
+
+  const prefsDiagBtn = document.getElementById('prefsExportDiag');
+  const prefsDiagStatus = document.getElementById('prefsDiagStatus');
+  if (prefsDiagBtn) prefsDiagBtn.addEventListener('click', () => runExportDiagnostics(prefsDiagBtn, prefsDiagStatus));
+  const migDiagBtn = document.getElementById('migExportDiag');
+  if (migDiagBtn) migDiagBtn.addEventListener('click', () => runExportDiagnostics(migDiagBtn, null));
 
   setTimeout(() => window.checkHomeMigrationBanner?.(), 1300);
 })();

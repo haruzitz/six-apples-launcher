@@ -105,6 +105,13 @@
           </div>
           <button type="button" class="outline-btn small" id="prefsCheckAppUpdate">Verificar atualização</button>
         </div>
+        <div class="prefs-update-box" id="prefsDiagBox">
+          <div>
+            <strong>Diagnóstico</strong>
+            <small id="prefsDiagStatus" class="muted">Gera um ZIP com logs e configs (sem dados pessoais).</small>
+          </div>
+          <button type="button" class="outline-btn small" id="prefsExportDiag">Coletar diagnóstico</button>
+        </div>
       </dialog>
     </div>
   </header>
@@ -826,6 +833,7 @@
       <div id="migSummary" class="mig-summary" hidden></div>
 
       <div class="modal-actions">
+        <button class="outline-btn small" id="migExportDiag" type="button">Coletar diagnóstico</button>
         <button class="ghost-btn" id="migCancel" type="button">Fechar</button>
         <button class="primary-btn small" id="migStart" type="button" disabled>Iniciar migração segura</button>
       </div>

@@ -737,6 +737,11 @@ namespace HaruLauncher
 
         private static string FindPortExecutable(string folder)
         {
+            return FindPortExecutable(folder, true);
+        }
+
+        private static string FindPortExecutable(string folder, bool allowUnknownExe)
+        {
             if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return "";
             List<string> searchDirs = new List<string>();
             string binDir = Path.Combine(folder, "bin");
@@ -759,6 +764,8 @@ namespace HaruLauncher
                 catch { }
             }
 
+            if (!allowUnknownExe) return "";
+
             foreach (string dir in searchDirs)
             {
                 try
@@ -772,6 +779,50 @@ namespace HaruLauncher
                 catch { }
             }
             return "";
+        }
+
+        private static bool LooksLikePortFolder(string folder)
+        {
+            if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return false;
+            if (FindPortExecutable(folder, false).Length > 0) return true;
+            if (File.Exists(Path.Combine(folder, "vodka-launcher.exe")) ||
+                File.Exists(Path.Combine(folder, "launcher-config.json")) ||
+                Directory.Exists(Path.Combine(folder, "data", "7952987A")) ||
+                Directory.Exists(Path.Combine(folder, "cache", "shaders")) ||
+                Directory.Exists(Path.Combine(folder, "shader-replace")) ||
+                Directory.Exists(Path.Combine(folder, "bin", "shader-replace")))
+                return true;
+            return false;
+        }
+
+        private static bool IsUnsafeScanRoot(string path)
+        {
+            string norm = NormalizeFullPath(path);
+            if (norm.Length == 0) return true;
+            try
+            {
+                string driveRoot = NormalizeFullPath(Path.GetPathRoot(norm));
+                if (string.Equals(norm, driveRoot, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            catch { }
+            string[] blocked = new string[]
+            {
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs"),
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+                Environment.GetFolderPath(Environment.SpecialFolder.System)
+            };
+            foreach (string b in blocked)
+            {
+                string bn = NormalizeFullPath(b);
+                if (bn.Length > 0 && string.Equals(norm, bn, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
         }
 
         private static string IdentifyPortFamily(string folderName, string exePath)
@@ -938,10 +989,20 @@ namespace HaruLauncher
             catch { return null; }
         }
 
+        internal static List<Dictionary<string, string>> DiscoverVodkaConfigsForDiagnostics()
+        {
+            return FindVodkaLauncherConfigs();
+        }
+
         private static List<Dictionary<string, string>> FindVodkaLauncherConfigs()
         {
             List<Dictionary<string, string>> found = new List<Dictionary<string, string>>();
             HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            HashSet<string> skipDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "Microsoft", "Google", "Discord", "Temp", "Packages", "Programs",
+                "Mozilla", "Adobe", "NVIDIA", "AMD", "Intel", "Steam", "Cache", "CrashDumps"
+            };
 
             List<string> roots = new List<string>();
             string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
@@ -958,7 +1019,21 @@ namespace HaruLauncher
                 try
                 {
                     foreach (string sub in Directory.GetDirectories(r))
+                    {
+                        string leaf = Path.GetFileName(sub);
+                        if (skipDirs.Contains(leaf)) continue;
                         candidates.Add(Path.Combine(sub, "launcher-config.json"));
+                        try
+                        {
+                            foreach (string sub2 in Directory.GetDirectories(sub))
+                            {
+                                string leaf2 = Path.GetFileName(sub2);
+                                if (skipDirs.Contains(leaf2)) continue;
+                                candidates.Add(Path.Combine(sub2, "launcher-config.json"));
+                            }
+                        }
+                        catch { }
+                    }
                 }
                 catch { }
             }
@@ -1042,6 +1117,21 @@ namespace HaruLauncher
             return 0L;
         }
 
+        private static void AddDataChildren(Action<string> addCand, string dataDir)
+        {
+            if (string.IsNullOrEmpty(dataDir) || !Directory.Exists(dataDir)) return;
+            addCand(Path.Combine(dataDir, "7952987A"));
+            addCand(Path.Combine(dataDir, "00000000"));
+            addCand(Path.Combine(dataDir, "saves"));
+            addCand(dataDir);
+            try
+            {
+                foreach (string sub in Directory.GetDirectories(dataDir))
+                    addCand(sub);
+            }
+            catch { }
+        }
+
         private static string FindData79Root(string root, string family, string dataDirHint)
         {
             List<string> candidates = new List<string>();
@@ -1055,23 +1145,35 @@ namespace HaruLauncher
             };
 
             if (!string.IsNullOrEmpty(dataDirHint))
-            {
-                addCand(Path.Combine(dataDirHint, "7952987A"));
-                addCand(Path.Combine(dataDirHint, "00000000"));
-                addCand(dataDirHint);
-            }
-            addCand(Path.Combine(root, "data", "7952987A"));
-            addCand(Path.Combine(root, "data", "00000000"));
+                AddDataChildren(addCand, dataDirHint);
+
+            AddDataChildren(addCand, Path.Combine(root, "data"));
             addCand(Path.Combine(root, "7952987A"));
             addCand(Path.Combine(root, "saves"));
 
+            string leaf = Path.GetFileName(root);
+            if (string.Equals(leaf, "Launcher", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(leaf, "bin", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(leaf, "vodka", StringComparison.OrdinalIgnoreCase))
+            {
+                string parent = Path.GetDirectoryName(root);
+                if (!string.IsNullOrEmpty(parent) && !IsUnsafeScanRoot(parent))
+                {
+                    AddDataChildren(addCand, Path.Combine(parent, "data"));
+                    addCand(Path.Combine(parent, "saves"));
+                }
+            }
+
             string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
             if (!string.IsNullOrEmpty(family) && family != "other")
-                addCand(Path.Combine(localApp, family, "data", "7952987A"));
+                AddDataChildren(addCand, Path.Combine(localApp, family, "data"));
             if (family == "vodka" || family == "larp" || family == "sixmoon" || family == "victory" || family == "victory-bogdy" || family == "darner" || family == "donnie" || family == "whiskey" || family == "minixs")
             {
-                addCand(Path.Combine(localApp, "larp", "data", "7952987A"));
-                addCand(Path.Combine(localApp, "larp", "data", "00000000"));
+                AddDataChildren(addCand, Path.Combine(localApp, "larp", "data"));
+                AddDataChildren(addCand, Path.Combine(appData, "larp", "data"));
+                AddDataChildren(addCand, Path.Combine(localApp, "vodka", "data"));
+                addCand(Path.Combine(localApp, "larp", "saves"));
             }
 
             string bestPath = "";
@@ -1266,6 +1368,15 @@ namespace HaruLauncher
             }
 
             string localCfgPath = Path.Combine(full, "launcher-config.json");
+            if (!File.Exists(localCfgPath))
+            {
+                string parentForCfg = Path.GetDirectoryName(full);
+                if (!string.IsNullOrEmpty(parentForCfg) && !IsUnsafeScanRoot(parentForCfg))
+                {
+                    string parentCfgPath = Path.Combine(parentForCfg, "launcher-config.json");
+                    if (File.Exists(parentCfgPath)) localCfgPath = parentCfgPath;
+                }
+            }
             Dictionary<string, string> localCfg = File.Exists(localCfgPath) ? ReadVodkaLauncherConfig(localCfgPath) : null;
             if (localCfg != null)
             {
@@ -1474,6 +1585,7 @@ namespace HaruLauncher
             List<Dictionary<string, object>> sources = new List<Dictionary<string, object>>();
             HashSet<string> seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             HashSet<string> seenCachePaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            HashSet<string> seenDataPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             HashSet<string> rafaRoots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
@@ -1617,38 +1729,21 @@ namespace HaruLauncher
                 if (item != null)
                 {
                     string cp = NormalizeFullPath(Json.Str(Json.Opt(item, "cachePath"), ""));
+                    string dp = NormalizeFullPath(Json.Str(Json.Opt(item, "dataPath"), ""));
                     if (cp.Length > 0) seenCachePaths.Add(cp);
+                    if (dp.Length > 0 && Json.Bool(Json.Opt(item, "hasSaves"), false)) seenDataPaths.Add(dp);
                     sources.Add(item);
                 }
             }
 
-            // 2. Standalone & AppData runner data/cache folders (VODKA, Larp, Clancy, Victory, Kelvaroq, etc.)
-            foreach (string dirName in new[] { "larp", "vodka", "clancy", "bogdy", "victory", "Kelvaroq", "whiskey", "minixs", "kovak" })
-            {
-                string ad = NormalizeFullPath(Path.Combine(localApp, dirName));
-                if (!Directory.Exists(ad) || !seenPaths.Add(ad)) continue;
-                Dictionary<string, object> item = InspectDirectoryCandidate(ad, "appdata", "Cache / Saves padrão (AppData)", "", "");
-                if (item == null) continue;
-                string cp = NormalizeFullPath(Json.Str(Json.Opt(item, "cachePath"), ""));
-                bool dupEmpty = !Json.Bool(Json.Opt(item, "hasSaves"), false) &&
-                                Json.Int(Json.Opt(item, "shaderFiles"), 0) == 0 &&
-                                Json.Int(Json.Opt(item, "pipelineFiles"), 0) == 0 &&
-                                !Json.Bool(Json.Opt(item, "hasDstorage"), false);
-                if (dupEmpty) continue;
-                if (cp.Length > 0 && seenCachePaths.Contains(cp) && !Json.Bool(Json.Opt(item, "hasSaves"), false))
-                    continue;
-                if (cp.Length > 0) seenCachePaths.Add(cp);
-                sources.Add(item);
-            }
-
-            // 3. Shallow scan of common game/port folders on disk
+            // 2. Shallow scan of common game/port folders on disk (run BEFORE AppData fallback so standalone cards own shared caches/saves)
             List<string> scanRoots = new List<string>();
-            if (!string.IsNullOrEmpty(Parent) && Directory.Exists(Parent)) scanRoots.Add(Parent);
+            if (!string.IsNullOrEmpty(Parent) && Directory.Exists(Parent) && !IsUnsafeScanRoot(Parent)) scanRoots.Add(Parent);
             string curGame = Builds.GameFolder();
             if (!string.IsNullOrEmpty(curGame))
             {
                 string gp = Path.GetDirectoryName(NormalizeFullPath(curGame));
-                if (!string.IsNullOrEmpty(gp) && Directory.Exists(gp)) scanRoots.Add(gp);
+                if (!string.IsNullOrEmpty(gp) && Directory.Exists(gp) && !IsUnsafeScanRoot(gp)) scanRoots.Add(gp);
             }
             foreach (DriveInfo drive in DriveInfo.GetDrives())
             {
@@ -1664,6 +1759,7 @@ namespace HaruLauncher
             string deskDir = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
             if (Directory.Exists(deskDir)) scanRoots.Add(deskDir);
 
+            List<string> candidateDirs = new List<string>();
             HashSet<string> scannedRoots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (string sr in scanRoots)
             {
@@ -1672,22 +1768,81 @@ namespace HaruLauncher
                 try
                 {
                     foreach (string sub in Directory.GetDirectories(normRoot))
-                    {
-                        string norm = NormalizeFullPath(sub);
-                        if (IsInsideSixApples(norm) || rafaRoots.Contains(norm) || seenPaths.Contains(norm)) continue;
-                        if (!string.IsNullOrEmpty(curGame) && string.Equals(norm, NormalizeFullPath(curGame), StringComparison.OrdinalIgnoreCase)) continue;
-                        string leaf = Path.GetFileName(norm);
-                        if (leaf.StartsWith(".") || leaf.StartsWith("GTA6.Xbox", StringComparison.OrdinalIgnoreCase)) continue;
+                        candidateDirs.Add(sub);
+                }
+                catch { }
+            }
 
-                        string exe = FindPortExecutable(norm);
-                        bool hasSaveDir = Directory.Exists(Path.Combine(norm, "data", "7952987A", "saves"));
-                        if (exe.Length == 0 && !hasSaveDir) continue;
-                        seenPaths.Add(norm);
-                        Dictionary<string, object> item = InspectDirectoryCandidate(norm, "standalone", "Port avulso no PC", "", "");
-                        if (item != null) sources.Add(item);
+            string docsDir = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            if (!string.IsNullOrEmpty(docsDir) && Directory.Exists(docsDir))
+            {
+                Regex docsRx = new Regex(@"gta|vice|vodka|larp|clancy|victory|kelvaroq|port|launcher|game|jogo", RegexOptions.IgnoreCase);
+                try
+                {
+                    foreach (string d1 in Directory.GetDirectories(docsDir))
+                    {
+                        string n1 = Path.GetFileName(d1);
+                        if (!docsRx.IsMatch(n1)) continue;
+                        candidateDirs.Add(d1);
+                        try
+                        {
+                            foreach (string d2 in Directory.GetDirectories(d1))
+                                candidateDirs.Add(d2);
+                        }
+                        catch { }
                     }
                 }
                 catch { }
+            }
+
+            foreach (string sub in candidateDirs)
+            {
+                string norm = NormalizeFullPath(sub);
+                if (norm.Length == 0 || IsInsideSixApples(norm) || rafaRoots.Contains(norm) || seenPaths.Contains(norm)) continue;
+                if (!string.IsNullOrEmpty(curGame) && string.Equals(norm, NormalizeFullPath(curGame), StringComparison.OrdinalIgnoreCase)) continue;
+                string leaf = Path.GetFileName(norm);
+                if (leaf.StartsWith(".") || leaf.StartsWith("GTA6.Xbox", StringComparison.OrdinalIgnoreCase)) continue;
+
+                if (!LooksLikePortFolder(norm)) continue;
+                seenPaths.Add(norm);
+                Dictionary<string, object> item = InspectDirectoryCandidate(norm, "standalone", "Port avulso no PC", "", "");
+                if (item != null)
+                {
+                    string cp = NormalizeFullPath(Json.Str(Json.Opt(item, "cachePath"), ""));
+                    string dp = NormalizeFullPath(Json.Str(Json.Opt(item, "dataPath"), ""));
+                    if (cp.Length > 0) seenCachePaths.Add(cp);
+                    if (dp.Length > 0 && Json.Bool(Json.Opt(item, "hasSaves"), false)) seenDataPaths.Add(dp);
+                    sources.Add(item);
+                }
+            }
+
+            // 3. AppData runner data/cache fallback (only shown if it contributes unique saves or shaders)
+            foreach (string dirName in new[] { "larp", "vodka", "clancy", "bogdy", "victory", "Kelvaroq", "whiskey", "minixs", "kovak" })
+            {
+                string ad = NormalizeFullPath(Path.Combine(localApp, dirName));
+                if (!Directory.Exists(ad) || !seenPaths.Add(ad)) continue;
+                Dictionary<string, object> item = InspectDirectoryCandidate(ad, "appdata", "AppData", "", "");
+                if (item == null) continue;
+                bool hasSaves = Json.Bool(Json.Opt(item, "hasSaves"), false);
+                bool hasSh = Json.Int(Json.Opt(item, "shaderFiles"), 0) > 0 ||
+                             Json.Int(Json.Opt(item, "pipelineFiles"), 0) > 0 ||
+                             Json.Bool(Json.Opt(item, "hasDstorage"), false);
+                if (!hasSaves && !hasSh) continue;
+                string cp = NormalizeFullPath(Json.Str(Json.Opt(item, "cachePath"), ""));
+                string dp = NormalizeFullPath(Json.Str(Json.Opt(item, "dataPath"), ""));
+                bool cacheDup = cp.Length > 0 && seenCachePaths.Contains(cp);
+                bool dataDup = dp.Length > 0 && seenDataPaths.Contains(dp);
+                bool hasUniqueSaves = hasSaves && !dataDup;
+                if (cacheDup && !hasUniqueSaves) continue;
+                if (!hasSh && dataDup) continue;
+
+                item["originLabel"] = (hasSaves && hasSh)
+                    ? "Saves e shaders (AppData)"
+                    : (hasSaves ? "Saves padrão (AppData)" : "Cache de shaders (AppData)");
+
+                if (cp.Length > 0) seenCachePaths.Add(cp);
+                if (dp.Length > 0 && hasSaves) seenDataPaths.Add(dp);
+                sources.Add(item);
             }
 
             sources.Sort(delegate(Dictionary<string, object> a, Dictionary<string, object> b)

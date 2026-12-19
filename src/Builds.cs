@@ -1893,8 +1893,10 @@ namespace HaruLauncher
             {
                 string dlssDir = Path.Combine(bin, "dlss");
                 if (Directory.Exists(dlssDir)) env[pfx + "DLSS_PATH"] = dlssDir;
+                string int8Setting = ini.ContainsKey("dlss_int8") ? ini["dlss_int8"].Trim().ToLowerInvariant() : "";
+                bool allowInt8 = !isStockVodka || (int8Setting == "on" || int8Setting == "1" || int8Setting == "true" || int8Setting == "auto-int8");
                 string dir = Path.Combine(bin, "dlss-int8");
-                if (File.Exists(Path.Combine(dir, "dlssg_sm86.dll")))
+                if (allowInt8 && File.Exists(Path.Combine(dir, "dlssg_sm86.dll")))
                 {
                     env[pfx + "DLSS_INT8"] = "auto-int8";
                     env[pfx + "DLSS_INT8_DIR"] = dir;
@@ -1903,9 +1905,13 @@ namespace HaruLauncher
                 if (!isExternalCustom)
                 {
                     string slDir = Path.Combine(bin, "streamline");
-                    if (Directory.Exists(slDir)) env[pfx + "STREAMLINE_DIR"] = slDir;
+                    if (Directory.Exists(slDir) && File.Exists(Path.Combine(slDir, "sl.interposer.dll")))
+                        env[pfx + "STREAMLINE_DIR"] = slDir;
+                    string mfgSetting = ini.ContainsKey("mfg_unlocker") ? ini["mfg_unlocker"].Trim().ToLowerInvariant() : "";
+                    bool mfgOn = (mfgSetting == "on" || mfgSetting == "1" || mfgSetting == "true");
                     string mfgDll = Path.Combine(bin, "mfg", "MFGUnlocker.dll");
-                    if (File.Exists(mfgDll)) env[pfx + "MFG_UNLOCKER"] = mfgDll;
+                    if (mfgOn && File.Exists(mfgDll))
+                        env[pfx + "MFG_UNLOCKER"] = mfgDll;
                 }
             }
 

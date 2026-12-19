@@ -31,6 +31,7 @@ $sources = @(
   "$src\Server.cs",
   "$src\GameSetup.cs",
   "$src\AppUpdate.cs",
+  "$src\Diagnostics.cs",
   "$src\Program.cs"
 )
 

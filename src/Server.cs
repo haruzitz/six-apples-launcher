@@ -305,6 +305,8 @@ namespace HaruLauncher
                 case "POST /api/achievements/toggle":
                     return Achievements.SetEnabled(Json.Bool(Json.Opt(ctx.Body, "enabled"), true));
                 case "GET /api/community/live": return LiveSync.CommunityStatus(ctx.Query.ContainsKey("refresh"));
+                case "POST /api/diagnostics/export":
+                    return Diagnostics.ExportBundle(Json.Bool(Json.Opt(ctx.Body, "openFolder"), true));
                 case "GET /api/mods/seen": return Mods.Seen(null);
                 case "POST /api/mods/seen": return Mods.Seen(ctx.Body);
                 case "GET /api/mods":
