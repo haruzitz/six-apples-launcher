@@ -51,16 +51,35 @@ namespace HaruLauncher
                 try
                 {
                     using (var game = Process.GetProcessById(gamePid))
-                        if (!game.HasExited) throw new IOException("Feche o jogo antes de continuar.");
+                        if (!game.HasExited) throw new IOException("Feche o jogo antes de continuar (" + game.ProcessName + " · PID " + game.Id + ").");
                 }
                 catch (ArgumentException) { }
             }
             if (Kelvaroq.IsIsolatedTestRoot() && Environment.GetEnvironmentVariable("HARU_TEST_ALLOW_HOST_GAME") == "1")
                 return;
-            foreach (string name in new[] { "clancy", "larp", "vodka", "kovak", "tequila", "MiniXS", "whiskey-hybrid", "whiskey-hybrid-compat", "Kelvaroq", "kelvaroq", "kelvaroq-cli", "kelvaroq-engine", "victory-amd", "victory", "darner", "mothercore", "leila", "miranda", "luna", "mandy", "oceandrive", "jaxe", "vesper", "shadder", "bandaid", "dagorhir", "vividia", "kaixabank", VodkaId })
+            foreach (string name in new[] { "clancy", "clancy-launcher", "larp", "vodka", "vodka-launcher", "kovak", "tequila", "MiniXS", "whiskey-hybrid", "whiskey-hybrid-compat", "Kelvaroq", "kelvaroq", "kelvaroq-cli", "kelvaroq-engine", "kelvaroq-watch", "victory-amd", "victory", "victory-bogdy", "darner", "mothercore", "leila", "miranda", "luna", "mandy", "oceandrive", "jaxe", "vesper", "shadder", "bandaid", "dagorhir", "vividia", "kaixabank", VodkaId })
                 foreach (var game in Process.GetProcessesByName(name))
                     using (game)
-                        if (!game.HasExited) throw new IOException("Feche o jogo antes de continuar.");
+                        if (!game.HasExited) throw new IOException("Feche o jogo antes de continuar (" + game.ProcessName + " · PID " + game.Id + ").");
+        }
+
+        internal static void CheckDstorageCacheUnlocked(string cacheDir)
+        {
+            if (string.IsNullOrEmpty(cacheDir)) return;
+            string dsDir = Path.Combine(cacheDir, "dstorage");
+            if (!Directory.Exists(dsDir)) return;
+            string indexPath = Path.Combine(dsDir, "index.bin");
+            if (!File.Exists(indexPath)) return;
+            try
+            {
+                using (FileStream fs = new FileStream(indexPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                {
+                }
+            }
+            catch (IOException)
+            {
+                throw new IOException("O cache DirectStorage está bloqueado por outro processo (" + indexPath + "). Feche qualquer processo vodka/clancy/victory travado no Gerenciador de Tarefas antes de iniciar.");
+            }
         }
 
         public static Dictionary<string, object> GameConsole()
@@ -1838,7 +1857,9 @@ namespace HaruLauncher
                 Path.GetFullPath(Workspace.BuildFolder(VodkaId)).TrimEnd('\\'),
                 StringComparison.OrdinalIgnoreCase);
             bool isBogdyPrefix = string.Equals(pfx, "BOGDY_", StringComparison.OrdinalIgnoreCase);
-            bool isStockVodka = !isExternalCustom && !isBogdyPrefix &&
+            string profileLeaf = Path.GetFileName((profile ?? "").TrimEnd('\\')) ?? "";
+            bool isRdnaFork = profileLeaf.IndexOf("rdna", StringComparison.OrdinalIgnoreCase) >= 0;
+            bool isStockVodka = !isExternalCustom && !isBogdyPrefix && !isRdnaFork &&
                 string.Equals(pfx, "LARP_", StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(Path.GetFileName(psi.FileName), "vodka.exe", StringComparison.OrdinalIgnoreCase);
 
@@ -2012,22 +2033,22 @@ namespace HaruLauncher
                 {
                     int cores = Math.Max(4, Environment.ProcessorCount);
                     int subrender = cores >= 10 ? 5 : 4;
-                    int thin = cores <= 12 ? 2 : Math.Min(6, Math.Max(2, cores - 2));
+                    int thin = cores <= 8 ? 3 : Math.Min(6, Math.Max(4, cores / 2));
+                    int dsWorkers = Math.Min(4, Math.Max(2, cores / 3));
                     if (isNvidia) env[pfx + "DRIVER_CACHE_TRIM"] = "1";
                     else env[pfx + "DRIVER_CACHE_TRIM"] = "0";
                     env[pfx + "ARENA_KEEP"] = (Optimizer.Mode == "aggressive" || ramMb < 20000 || (mb > 0 && mb < 7500)) ? "0" : "128";
                     env[pfx + "BG_ECORES"] = "1";
                     env[pfx + "DSTORAGE_CACHE_GB"] = "12";
-                    env[pfx + "DSTORAGE_WORKERS"] = cores <= 12 ? "2" : "4";
+                    env[pfx + "DSTORAGE_WORKERS"] = dsWorkers.ToString(CultureInfo.InvariantCulture);
                     env[pfx + "DSTORAGE_STAGING_MB"] = (mb > 0 && mb <= 10500) ? "32" : "128";
                     env[pfx + "SUBRENDER_WORKERS"] = subrender.ToString(CultureInfo.InvariantCulture);
                     env[pfx + "IN_WORLD_PIPELINE_WORKERS"] = cores <= 12 ? "1" : (cores >= 8 ? "2" : "1");
                     env[pfx + "PIPELINE_WORKERS"] = cores <= 12 ? "4" : "6";
                     env[pfx + "THIN_THREADS"] = thin.ToString(CultureInfo.InvariantCulture);
-                    env[pfx + "THIN_PRIORITY"] = cores <= 12 ? "normal" : "above_normal";
-                    env[pfx + "THIN_EARLY_PRIORITY"] = cores <= 12 ? "0" : "1";
-                    if (cores <= 12) env[pfx + "TITLE_PRIORITY_MAX"] = "0";
-                    else env.Remove(pfx + "TITLE_PRIORITY_MAX");
+                    env[pfx + "THIN_PRIORITY"] = "above_normal";
+                    env[pfx + "THIN_EARLY_PRIORITY"] = "1";
+                    env[pfx + "TITLE_PRIORITY_MAX"] = "1";
                     env[pfx + "SUBMIT_SPIN"] = cores <= 12 ? "0" : "1";
                     env[pfx + "EVEN_PACING"] = "1";
                     env[pfx + "COPY_SLAB"] = "1";
@@ -2364,8 +2385,8 @@ namespace HaruLauncher
             int cores = Math.Max(4, Environment.ProcessorCount);
             // Keep subrender <= 5 so (1 + subrender * 2) <= 12 title context slots, keeping hardware Async Compute active!
             int subrender = cores >= 10 ? 5 : 4;
-            int thin = cores <= 12 ? 3 : Math.Min(6, Math.Max(2, cores - 2));
-            int dstorageWorkers = cores <= 12 ? 2 : 4;
+            int thin = cores <= 8 ? 3 : Math.Min(6, Math.Max(4, cores / 2));
+            int dstorageWorkers = Math.Min(4, Math.Max(2, cores / 3));
             int inWorldWorkers = cores <= 12 ? 1 : (cores >= 8 ? 2 : 1);
             int ramMb = Json.Int(Json.PathGetRaw(hardware, "ram.totalMb"), 16384);
             int mb = Json.Int(Json.PathGetRaw(hardware, "gpu.vramMb"), 0);
@@ -2391,10 +2412,9 @@ namespace HaruLauncher
             env["LARP_SUBRENDER_WORKERS"] = subrender.ToString(CultureInfo.InvariantCulture);
             env["LARP_DEFER_LISTS"] = "1";
             env["LARP_THIN_THREADS"] = thin.ToString(CultureInfo.InvariantCulture);
-            env["LARP_THIN_PRIORITY"] = cores <= 12 ? "normal" : "above_normal";
-            env["LARP_THIN_EARLY_PRIORITY"] = cores <= 12 ? "0" : "1";
-            if (cores <= 12) env["LARP_TITLE_PRIORITY_MAX"] = "0";
-            else env.Remove("LARP_TITLE_PRIORITY_MAX");
+            env["LARP_THIN_PRIORITY"] = "above_normal";
+            env["LARP_THIN_EARLY_PRIORITY"] = "1";
+            env["LARP_TITLE_PRIORITY_MAX"] = "1";
             env["LARP_SUBMIT_AHEAD"] = "1";
             env["LARP_HEAP_DIRECT"] = "1";
             env["LARP_OBJECT_DIRECT"] = "1";
@@ -2584,6 +2604,217 @@ namespace HaruLauncher
             }
         }
 
+        private static readonly object BinaryMarkerLock = new object();
+        private static readonly Dictionary<string, bool> BinaryMarkerCache = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+
+        internal static bool IsAmdRdna4Gpu(string gpuName)
+        {
+            if (string.IsNullOrEmpty(gpuName)) return false;
+            return gpuName.IndexOf("9060", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   gpuName.IndexOf("9070", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   gpuName.IndexOf("9080", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   gpuName.IndexOf("RX 90", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   gpuName.IndexOf("RDNA 4", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   gpuName.IndexOf("RDNA4", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        internal static bool BinaryContainsAscii(string exePath, string marker)
+        {
+            if (string.IsNullOrEmpty(exePath) || string.IsNullOrEmpty(marker) || !File.Exists(exePath)) return false;
+            try
+            {
+                FileInfo fi = new FileInfo(exePath);
+                if (fi.Length > 100L * 1024L * 1024L) return false;
+                string key = fi.FullName + "|" + fi.LastWriteTimeUtc.Ticks + "|" + marker;
+                lock (BinaryMarkerLock)
+                {
+                    bool cached;
+                    if (BinaryMarkerCache.TryGetValue(key, out cached)) return cached;
+                }
+                string latin1 = System.Text.Encoding.GetEncoding(28591).GetString(File.ReadAllBytes(exePath));
+                bool found = latin1.IndexOf(marker, StringComparison.Ordinal) >= 0;
+                lock (BinaryMarkerLock) { BinaryMarkerCache[key] = found; }
+                return found;
+            }
+            catch { return false; }
+        }
+
+        internal static void ConfigureKelvaroqEngineEnv(ProcessStartInfo psi, Dictionary<string, object> hardware, string buildId, string buildRoot, string workingDirectory, string gameFolder)
+        {
+            psi.EnvironmentVariables["KELVAROQ_GAME_DIR"] = gameFolder;
+            bool portableKel = Directory.Exists(Path.Combine(Paths.Builds, buildId));
+            psi.EnvironmentVariables["KELVAROQ_DATA_DIR"] = portableKel ? Path.Combine(buildRoot, "data") : Kelvaroq.DataDir();
+            psi.EnvironmentVariables["KELVAROQ_CACHE_DIR"] = portableKel ? Path.Combine(buildRoot, "cache") : Path.Combine(Kelvaroq.DataDir(), "cache");
+            string kFsr = Path.Combine(workingDirectory, "fsr");
+            if (Directory.Exists(kFsr)) psi.EnvironmentVariables["KELVAROQ_FSR_PATH"] = kFsr;
+            string kXess = Path.Combine(workingDirectory, "xess");
+            if (Directory.Exists(kXess)) psi.EnvironmentVariables["KELVAROQ_XESS_PATH"] = kXess;
+            string gpuName = Json.Str(Json.PathGetRaw(hardware, "gpu.name"), "");
+            string gpuVendor = Hardware.VendorOf(gpuName);
+            bool rtx = gpuVendor == "nvidia" && gpuName.IndexOf("RTX", StringComparison.OrdinalIgnoreCase) >= 0;
+            string kSl = Path.Combine(workingDirectory, "streamline");
+            if (rtx && Directory.Exists(kSl)) psi.EnvironmentVariables["KELVAROQ_DLSS_PATH"] = kSl;
+            // Prebuilt Kelvaroq <= 0.3.1-test.46 defaulted indirect guard ON for AMD, hurting Radeon FPS until commit fffe7bd.
+            if (gpuVendor == "amd" && string.IsNullOrEmpty(psi.EnvironmentVariables["KELVAROQ_INDIRECT_GUARD"]))
+                psi.EnvironmentVariables["KELVAROQ_INDIRECT_GUARD"] = "0";
+            string kModsEnv = Kelvaroq.ActiveModsEnvValue();
+            if (kModsEnv.Length > 0) psi.EnvironmentVariables["KELVAROQ_MODS"] = kModsEnv;
+        }
+
+        internal static void ConfigureVictoryBogdyEnv(ProcessStartInfo psi, Dictionary<string, object> hardware, string buildRoot, string exePath, string bogdyPfx, string budgetArgs)
+        {
+            string pfx = string.IsNullOrEmpty(bogdyPfx) ? "BOGDY_" : bogdyPfx;
+            ConfigureVodkaForProfileWithPrefix(psi, hardware, buildRoot, pfx);
+            var env = psi.EnvironmentVariables;
+            env["BOGDY_CRASH_MINIDUMP"] = "1";
+            env["BOGDY_PROMPTS"] = "auto";
+            env.Remove("BOGDY_MIP_BIAS");
+            env["BOGDY_FSR_FG_PACING_TUNING"] = "1";
+            env["BOGDY_MOUSE_RAW_THREAD"] = "0";
+
+            string gpuName = Json.Str(Json.PathGetRaw(hardware, "gpu.name"), "");
+            string gpuVendor = Hardware.VendorOf(gpuName);
+            bool isRdna4 = gpuVendor == "amd" && IsAmdRdna4Gpu(gpuName);
+            int vramMb = Json.Int(Json.PathGetRaw(hardware, "gpu.vramMb"), 0);
+            int ramMb = Json.Int(Json.PathGetRaw(hardware, "ram.totalMb"), 16384);
+            bool hasExplicitCardBudget = !string.IsNullOrEmpty(budgetArgs) &&
+                budgetArgs.IndexOf("--card-budget", StringComparison.OrdinalIgnoreCase) >= 0;
+
+            if (isRdna4)
+            {
+                env["BOGDY_HOST_MAX_WAVE"] = "32";
+                env["BOGDY_FSR_FG_PROXY"] = "1";
+                env["BOGDY_FSR_FG_PROXY_HUDLESS"] = "1";
+            }
+            else
+            {
+                // Keep native Wave64 on RDNA 2/3 (RX 6000/7000) and non-AMD GPUs; Wave32 is for RDNA 4 (RX 9000).
+                env.Remove("BOGDY_HOST_MAX_WAVE");
+                env["BOGDY_FSR_FG_PROXY"] = "0";
+                env.Remove("BOGDY_FSR_FG_PROXY_HUDLESS");
+            }
+
+            string exeDir = string.IsNullOrEmpty(exePath) ? "" : Path.GetDirectoryName(exePath);
+            bool supportsV27Flags = BinaryContainsAscii(exePath, "BOGDY_PIPELINE_PACK") ||
+                (!string.IsNullOrEmpty(exeDir) && File.Exists(Path.Combine(exeDir, "scripts", "engine-switches.txt")));
+            if (supportsV27Flags)
+            {
+                // Official V2.7.0 switches (disabled unless explicitly passed, so unset falls back to V2.6.0 behavior).
+                env["BOGDY_PIPELINE_PACK"] = "1";
+                env["BOGDY_EMPTY_LIST_FAST"] = "1";
+                env["BOGDY_HIRES_SLEEP"] = "1";
+                env["BOGDY_CONST_BARRIER_MERGE"] = "1";
+                env["BOGDY_ASYNC_SAVES"] = "1";
+                env["BOGDY_RETIRE_HOLD"] = "1";
+                env["BOGDY_IDLE_SCRATCH_FREE"] = "1";
+                env["BOGDY_EMPTY_HEAP_RELEASE_S"] = "10";
+            }
+
+            if (gpuVendor == "amd")
+            {
+                env["BOGDY_DSTORAGE_STAGING_MB"] = "256";
+                env["BOGDY_DSTORAGE_WORKERS"] = Math.Max(2, Math.Min(4, Environment.ProcessorCount / 3)).ToString(CultureInfo.InvariantCulture);
+                env["BOGDY_DSTORAGE_PRIORITY"] = "above";
+                env["BOGDY_DSTORAGE_YIELD_MS"] = "4";
+                env["BOGDY_THIN_BOOST"] = "highest";
+                env["BOGDY_THIN_REWRITE_BOOST"] = "1";
+                env["BOGDY_THIN_SLOW_MS"] = "30";
+                env["BOGDY_OPT_VIEW_MIRROR"] = "1";
+                env["BOGDY_OPT_RELEASE_HELD"] = "1";
+                env["BOGDY_FEED_QUEUES"] = "1";
+                env["BOGDY_CORE_THREADS"] = "main";
+                env["BOGDY_COLD_SKIP"] = "1";
+                env.Remove("BOGDY_COPY_SLAB_REUSE");
+                if (supportsV27Flags)
+                {
+                    env["BOGDY_AMD_KEPT_GHOSTS"] = "1";
+                    env["BOGDY_CARD_HEAP_AHEAD"] = "1";
+                }
+                env["BOGDY_SUBRENDER_WORKERS"] = Environment.ProcessorCount >= 10 ? "6" : "4";
+                if (hasExplicitCardBudget)
+                {
+                    // Never combine --card-budget with BOGDY_VRAM_TARGET_PCT (prevents double VRAM cut).
+                    env.Remove("BOGDY_VRAM_TARGET_PCT");
+                }
+                else
+                {
+                    env["BOGDY_VRAM_TARGET_PCT"] = (vramMb > 0 && vramMb <= 8704) ? "90" : "88";
+                }
+                if (vramMb > 0 && vramMb <= 8704)
+                {
+                    env["BOGDY_PIPELINE_FAMILY"] = "1";
+                    env["BOGDY_PIPELINE_HOLD"] = "drawn";
+                    env["VICTORY_VRAM_SAVING"] = "1";
+                    env.Remove("BOGDY_KEPT_MIPS_MB");
+                }
+                else if (vramMb > 8704)
+                {
+                    env["BOGDY_KEPT_MIPS_MB"] = vramMb >= 15000 ? "2048" : "1024";
+                    if (ramMb >= 16000)
+                    {
+                        env["BOGDY_KEEP_DRAWN_PIPELINES"] = "1";
+                        env["BOGDY_PRELOAD_NO_DEPTH"] = "all";
+                    }
+                }
+            }
+        }
+
+        internal static void ConfigureClancyEnv(ProcessStartInfo psi, Dictionary<string, object> hardware, int cores)
+        {
+            var env = psi.EnvironmentVariables;
+            int vramMb = Json.Int(Json.PathGetRaw(hardware, "gpu.vramMb"), 0);
+            int ramMb = Json.Int(Json.PathGetRaw(hardware, "ram.totalMb"), 16384);
+            int effCores = Math.Max(4, cores);
+            // Keep 1 + subrender*2 <= 12 title context slots so hardware Async Compute stays ON (8 disables async compute)
+            int subrender = effCores >= 10 ? 5 : 4;
+            int dsWorkers = Math.Min(4, Math.Max(2, effCores / 3));
+
+            env["CLANCY_SPARE_TRIM"] = "1";
+            // Use default system allocator instead of mimalloc (saves ~0.7-1.0 GB commit on 8-32 GB rigs).
+            env.Remove("CLANCY_ALLOCATOR");
+            env.Remove("CLANCY_MIMALLOC_PURGE_DELAY");
+            env["CLANCY_DSTORAGE_CACHE_GB"] = "12";
+            env["CLANCY_DSTORAGE_WORKERS"] = dsWorkers.ToString(CultureInfo.InvariantCulture);
+            env["CLANCY_DSTORAGE_STAGING_MB"] = "128";
+            env["CLANCY_SUBRENDER_WORKERS"] = subrender.ToString(CultureInfo.InvariantCulture);
+            if (string.IsNullOrEmpty(env["CLANCY_D3D12_DRED"]))
+                env["CLANCY_D3D12_DRED"] = "0";
+            env["CLANCY_PIPELINE_WAIT_MS"] = "8";
+            env["CLANCY_TILE_HEAPS"] = "1";
+            env["CLANCY_STREAM_LOAN"] = "1";
+            env["CLANCY_PACK_COPIES"] = "1";
+            env["CLANCY_RESIDENCY_PRIORITY"] = "1";
+            env["CLANCY_KEPT_MIPS_MB"] = (vramMb >= 16000 ? "2560" : vramMb >= 11500 ? "1536" : vramMb >= 9500 ? "1024" : vramMb >= 7500 ? "512" : "256");
+
+            if (vramMb > 0 && vramMb <= 8700)
+            {
+                env["CLANCY_HEAP_MB"] = "32";
+                // Let CLANCY_TEXHEAP_SIZED=1 select texture heap size classes automatically instead of forcing 16 MB.
+                env.Remove("CLANCY_TEXHEAP_MB");
+                env["CLANCY_TEXHEAP_SIZED"] = "1";
+                env["CLANCY_TEXHEAP_COMPACT"] = "1";
+                env["CLANCY_RT_POSITIONS_MB"] = "256";
+            }
+            else
+            {
+                env.Remove("CLANCY_TEXHEAP_MB");
+            }
+
+            // Pipeline residency lives in host RAM: keep drawn pipelines when RAM >= 20 GB even on 8 GB GPUs.
+            if (ramMb >= 20000)
+            {
+                env["CLANCY_KEEP_DRAWN_PIPELINES"] = "1";
+                env.Remove("CLANCY_KEEP_GRAPHICS_PIPELINES");
+                env.Remove("CLANCY_DRAWN_CAP");
+            }
+            else if (ramMb > 0)
+            {
+                env["CLANCY_KEEP_DRAWN_PIPELINES"] = "0";
+                env["CLANCY_KEEP_GRAPHICS_PIPELINES"] = "0";
+                env["CLANCY_DRAWN_CAP"] = "4000";
+            }
+        }
+
         private static Dictionary<string, object> LaunchLocked(string buildId, bool online, string extraArgs, string metricsFile)
         {
             Dictionary<string, object> result = new Dictionary<string, object>();
@@ -2685,9 +2916,7 @@ namespace HaruLauncher
                     (string.IsNullOrWhiteSpace(extraArgs) ? "" : " " + extraArgs);
                 if (!externalVodka)
                 {
-                    string hwVendor = Hardware.VendorOf(Json.Str(Json.PathGetRaw(hwReport, "gpu.name"), ""));
-                    bool applyBudgetArgs = !catalogVodka || Optimizer.Mode == "aggressive" ||
-                        (hwVendor == "amd" && hwVramMb > 0 && hwVramMb <= 8700);
+                    bool applyBudgetArgs = !catalogVodka || Optimizer.Mode == "aggressive";
                     budgetArgs = applyBudgetArgs ? Optimizer.BuildLaunchBudgetArgs(exe, arguments, hwReport) : "";
                     if (budgetArgs.Length > 0) arguments += budgetArgs;
                     bool hasRootMods = Directory.Exists(Path.Combine(buildRoot, "mods")) &&
@@ -2706,7 +2935,12 @@ namespace HaruLauncher
 
             try
             {
+                Optimizer.StopWarmup();
                 RequireGameClosed();
+                string launchCacheDir = isKelvaroq
+                    ? (Directory.Exists(Path.Combine(Paths.Builds, buildId)) ? Path.Combine(buildRoot, "cache") : Path.Combine(Kelvaroq.DataDir(), "cache"))
+                    : Path.Combine(buildRoot, "cache");
+                CheckDstorageCacheUnlocked(launchCacheDir);
                 if(online && !MultiplayerMods().Exists(m=>{
                     string target=Json.Str(Json.Opt(m,"targetBuild"),"");
                     return target==""||target==buildId;
@@ -2730,21 +2964,7 @@ namespace HaruLauncher
                 if (online) psi.EnvironmentVariables["VICELAUNCH_ONLINE"] = "1";
                 if (isKelvaroqEngine)
                 {
-                    psi.EnvironmentVariables["KELVAROQ_GAME_DIR"] = gameFolder;
-                    bool portableKel = Directory.Exists(Path.Combine(Paths.Builds, buildId));
-                    psi.EnvironmentVariables["KELVAROQ_DATA_DIR"] = portableKel ? Path.Combine(buildRoot, "data") : Kelvaroq.DataDir();
-                    psi.EnvironmentVariables["KELVAROQ_CACHE_DIR"] = portableKel ? Path.Combine(buildRoot, "cache") : Path.Combine(Kelvaroq.DataDir(), "cache");
-                    string kFsr = Path.Combine(workingDirectory, "fsr");
-                    if (Directory.Exists(kFsr)) psi.EnvironmentVariables["KELVAROQ_FSR_PATH"] = kFsr;
-                    string kXess = Path.Combine(workingDirectory, "xess");
-                    if (Directory.Exists(kXess)) psi.EnvironmentVariables["KELVAROQ_XESS_PATH"] = kXess;
-                    string gpuName = Json.Str(Json.PathGetRaw(hwReport, "gpu.name"), "");
-                    string gpuVendor = Hardware.VendorOf(gpuName);
-                    bool rtx = gpuVendor == "nvidia" && gpuName.IndexOf("RTX", StringComparison.OrdinalIgnoreCase) >= 0;
-                    string kSl = Path.Combine(workingDirectory, "streamline");
-                    if (rtx && Directory.Exists(kSl)) psi.EnvironmentVariables["KELVAROQ_DLSS_PATH"] = kSl;
-                    string kModsEnv = Kelvaroq.ActiveModsEnvValue();
-                    if (kModsEnv.Length > 0) psi.EnvironmentVariables["KELVAROQ_MODS"] = kModsEnv;
+                    ConfigureKelvaroqEngineEnv(psi, hwReport, buildId, buildRoot, workingDirectory, gameFolder);
                 }
                 else if (!isKelvaroq)
                 {
@@ -2754,55 +2974,8 @@ namespace HaruLauncher
                     else if (miniXs) ConfigureMiniXS(psi, hwReport, buildRoot);
                     else if (victoryBogdy)
                     {
-                        string bogdyPfx = string.IsNullOrEmpty(runnerPrefix) ? "BOGDY_" : runnerPrefix;
                         LiveSync.SyncControlsToVodkaBindings(buildRoot, Path.GetDirectoryName(exe));
-                        ConfigureVodkaForProfileWithPrefix(psi, hwReport, buildRoot, bogdyPfx);
-                        psi.EnvironmentVariables["BOGDY_CRASH_MINIDUMP"] = "1";
-                        psi.EnvironmentVariables["BOGDY_PROMPTS"] = "auto";
-                        psi.EnvironmentVariables.Remove("BOGDY_MIP_BIAS");
-                        psi.EnvironmentVariables["BOGDY_FSR_FG_PROXY"] = "0";
-                        psi.EnvironmentVariables["BOGDY_FSR_FG_PACING_TUNING"] = "1";
-                        psi.EnvironmentVariables["BOGDY_MOUSE_RAW_THREAD"] = "0";
-                        string gpuName = Json.Str(Json.PathGetRaw(hwReport, "gpu.name"), "");
-                        string gpuVendor = Hardware.VendorOf(gpuName);
-                        int vramMb = Json.Int(Json.PathGetRaw(hwReport, "gpu.vramMb"), 0);
-                        int ramMb = Json.Int(Json.PathGetRaw(hwReport, "ram.totalMb"), 16384);
-                        if (gpuVendor == "amd")
-                        {
-                            psi.EnvironmentVariables["BOGDY_HOST_MAX_WAVE"] = "32";
-                            psi.EnvironmentVariables["BOGDY_DSTORAGE_STAGING_MB"] = "256";
-                            psi.EnvironmentVariables["BOGDY_DSTORAGE_WORKERS"] = Math.Max(2, Math.Min(4, Environment.ProcessorCount / 3)).ToString();
-                            psi.EnvironmentVariables["BOGDY_DSTORAGE_PRIORITY"] = "above";
-                            psi.EnvironmentVariables["BOGDY_DSTORAGE_YIELD_MS"] = "4";
-                            psi.EnvironmentVariables["BOGDY_THIN_BOOST"] = "highest";
-                            psi.EnvironmentVariables["BOGDY_THIN_REWRITE_BOOST"] = "1";
-                            psi.EnvironmentVariables["BOGDY_THIN_SLOW_MS"] = "30";
-                            psi.EnvironmentVariables["BOGDY_OPT_VIEW_MIRROR"] = "1";
-                            psi.EnvironmentVariables["BOGDY_OPT_RELEASE_HELD"] = "1";
-                            psi.EnvironmentVariables["BOGDY_FEED_QUEUES"] = "1";
-                            psi.EnvironmentVariables["BOGDY_CORE_THREADS"] = "main";
-                            psi.EnvironmentVariables["BOGDY_COLD_SKIP"] = "1";
-                            psi.EnvironmentVariables.Remove("BOGDY_COPY_SLAB_REUSE");
-                            psi.EnvironmentVariables["BOGDY_VRAM_TARGET_PCT"] = "88";
-                            psi.EnvironmentVariables["BOGDY_SUBRENDER_WORKERS"] = Environment.ProcessorCount >= 10 ? "6" : "4";
-                            if (vramMb > 0 && vramMb <= 8704)
-                            {
-                                psi.EnvironmentVariables["BOGDY_VRAM_TARGET_PCT"] = "85";
-                                psi.EnvironmentVariables["BOGDY_PIPELINE_FAMILY"] = "1";
-                                psi.EnvironmentVariables["BOGDY_PIPELINE_HOLD"] = "drawn";
-                                psi.EnvironmentVariables["VICTORY_VRAM_SAVING"] = "1";
-                                psi.EnvironmentVariables.Remove("BOGDY_KEPT_MIPS_MB");
-                            }
-                            else if (vramMb > 8704)
-                            {
-                                psi.EnvironmentVariables["BOGDY_KEPT_MIPS_MB"] = vramMb >= 15000 ? "2048" : "1024";
-                                if (ramMb >= 16000)
-                                {
-                                    psi.EnvironmentVariables["BOGDY_KEEP_DRAWN_PIPELINES"] = "1";
-                                    psi.EnvironmentVariables["BOGDY_PRELOAD_NO_DEPTH"] = "all";
-                                }
-                            }
-                        }
+                        ConfigureVictoryBogdyEnv(psi, hwReport, buildRoot, exe, runnerPrefix, budgetArgs);
                     }
                     else if (kovakOrFork) ConfigureVodkaForProfileWithPrefix(psi, hwReport, buildRoot, string.IsNullOrEmpty(runnerPrefix) ? "LARP_" : runnerPrefix);
                     else if (File.Exists(Path.Combine(Path.GetDirectoryName(exe),"shvi","plugins","NativeSettings.asi"))){
@@ -2832,45 +3005,7 @@ namespace HaruLauncher
                 }
                 if (!isKelvaroq && (string.Equals(buildId, "clancy", StringComparison.OrdinalIgnoreCase) || (larpCli && !externalVodka && !catalogVodka && !whiskeyHybrid && !miniXs && !victoryBogdy && !kovakOrFork)) && Optimizer.IsAutoEnabled)
                 {
-                    int vramMb = Json.Int(Json.PathGetRaw(hwReport, "gpu.vramMb"), 0);
-                    int ramMb = Json.Int(Json.PathGetRaw(hwReport, "ram.totalMb"), 16384);
-                    int cores = Math.Max(4, Environment.ProcessorCount);
-                    // Keep 1 + subrender*2 <= 12 title context slots so hardware Async Compute stays ON (8 disables async compute)
-                    int subrender = cores >= 10 ? 5 : 4;
-                    psi.EnvironmentVariables["CLANCY_SPARE_TRIM"] = "1";
-                    psi.EnvironmentVariables["CLANCY_ALLOCATOR"] = "mimalloc";
-                    psi.EnvironmentVariables["CLANCY_MIMALLOC_PURGE_DELAY"] = "100";
-                    psi.EnvironmentVariables["CLANCY_DSTORAGE_CACHE_GB"] = "12";
-                    psi.EnvironmentVariables["CLANCY_DSTORAGE_WORKERS"] = cores <= 12 ? "2" : "4";
-                    psi.EnvironmentVariables["CLANCY_DSTORAGE_STAGING_MB"] = "128";
-                    psi.EnvironmentVariables["CLANCY_SUBRENDER_WORKERS"] = subrender.ToString(CultureInfo.InvariantCulture);
-                    if (string.IsNullOrEmpty(psi.EnvironmentVariables["CLANCY_D3D12_DRED"]))
-                        psi.EnvironmentVariables["CLANCY_D3D12_DRED"] = "0";
-                    psi.EnvironmentVariables["CLANCY_PIPELINE_WAIT_MS"] = "8";
-                    psi.EnvironmentVariables["CLANCY_TILE_HEAPS"] = "1";
-                    psi.EnvironmentVariables["CLANCY_STREAM_LOAN"] = "1";
-                    psi.EnvironmentVariables["CLANCY_PACK_COPIES"] = "1";
-                    psi.EnvironmentVariables["CLANCY_RESIDENCY_PRIORITY"] = "1";
-                    psi.EnvironmentVariables["CLANCY_KEPT_MIPS_MB"] = (vramMb >= 16000 ? "2560" : vramMb >= 11500 ? "1536" : vramMb >= 9500 ? "1024" : vramMb >= 7500 ? "512" : "256");
-                    if (vramMb > 0 && vramMb <= 8700)
-                    {
-                        psi.EnvironmentVariables["CLANCY_HEAP_MB"] = "32";
-                        psi.EnvironmentVariables["CLANCY_TEXHEAP_MB"] = "16";
-                        psi.EnvironmentVariables["CLANCY_TEXHEAP_SIZED"] = "1";
-                        psi.EnvironmentVariables["CLANCY_TEXHEAP_COMPACT"] = "1";
-                        psi.EnvironmentVariables["CLANCY_RT_POSITIONS_MB"] = "256";
-                        psi.EnvironmentVariables["CLANCY_DRAWN_CAP"] = "4000";
-                        psi.EnvironmentVariables["CLANCY_KEEP_DRAWN_PIPELINES"] = "0";
-                    }
-                    if (ramMb >= 20000 && (vramMb == 0 || vramMb > 10500))
-                    {
-                        psi.EnvironmentVariables["CLANCY_KEEP_DRAWN_PIPELINES"] = "1";
-                    }
-                    else if (vramMb > 0 && vramMb < 9500 && ramMb > 0)
-                    {
-                        psi.EnvironmentVariables["CLANCY_KEEP_DRAWN_PIPELINES"] = "0";
-                        psi.EnvironmentVariables["CLANCY_KEEP_GRAPHICS_PIPELINES"] = "0";
-                    }
+                    ConfigureClancyEnv(psi, hwReport, Environment.ProcessorCount);
                 }
 
                 bool redirectConsole = !isKelvaroq || !string.IsNullOrEmpty(arguments);
@@ -3260,8 +3395,8 @@ namespace HaruLauncher
             {
                 bool pub = Json.Bool(Json.Opt(status, "publicAvailable"), false);
                 status["message"] = pub
-                    ? "Kelvaroq público detectado em kelvaroq.eu/download/, mas ainda não está instalado neste PC."
-                    : "Kelvaroq ainda não está instalado neste PC (playtest fechado / aguardando lançamento público em kelvaroq.eu/download/).";
+                    ? "Kelvaroq público detectado em github.com/fablinoo/kelvaroq/releases, mas ainda não está instalado neste PC."
+                    : "Kelvaroq ainda não está instalado neste PC (confira releases em github.com/fablinoo/kelvaroq/releases).";
             }
             return status;
         }

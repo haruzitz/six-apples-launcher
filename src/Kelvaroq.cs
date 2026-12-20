@@ -11,10 +11,10 @@ namespace HaruLauncher
     public static class Kelvaroq
     {
         public const string BuildId = "kelvaroq";
-        public const string SiteUrl = "https://kelvaroq.eu/";
-        public const string DownloadUrl = "https://kelvaroq.eu/download/";
-        public const string DocsUrl = "https://kelvaroq.eu/docs/";
-        public const string GitUrl = "https://git.kelvaroq.eu";
+        public const string SiteUrl = "https://github.com/fablinoo/kelvaroq";
+        public const string DownloadUrl = "https://github.com/fablinoo/kelvaroq/releases";
+        public const string DocsUrl = "https://github.com/fablinoo/kelvaroq/tree/main/launcher/docs";
+        public const string GitUrl = "https://github.com/fablinoo/kelvaroq";
 
         private static readonly UTF8Encoding Utf8NoBom = new UTF8Encoding(false);
         private static readonly object ProbeLock = new object();
@@ -476,8 +476,13 @@ namespace HaruLauncher
             string foundUrl = "";
             if (!stillPrivate)
             {
-                Match m = Regex.Match(html, @"href\s*=\s*[""'](https://[^""'\s>]+\.(?:exe|zip)(?:\?[^""'\s>]*)?)[""']", RegexOptions.IgnoreCase);
-                if (m.Success) foundUrl = m.Groups[1].Value;
+                Match m = Regex.Match(html, @"href\s*=\s*[""']((?:https://[^""'\s>]+|/fablinoo/kelvaroq/releases/download/[^""'\s>]+)\.(?:exe|zip)(?:\?[^""'\s>]*)?)[""']", RegexOptions.IgnoreCase);
+                if (m.Success)
+                {
+                    foundUrl = m.Groups[1].Value;
+                    if (foundUrl.StartsWith("/", StringComparison.Ordinal))
+                        foundUrl = "https://github.com" + foundUrl;
+                }
             }
 
             lock (ProbeLock)

@@ -1196,9 +1196,11 @@ namespace HaruLauncher
                 }
                 catch { }
 
+                long totalRamMb = (long)beforeRam["totalMb"];
+                bool gameRunning = Builds.GamePid > 0;
                 bool fileCacheFlushed = false;
                 bool standbyPurged = false;
-                if (manual || loadBefore >= 84)
+                if (ShouldFlushStandbyAndFileCache(manual, gameRunning, totalRamMb, beforeAvail, loadBefore))
                 {
                     try
                     {
@@ -1258,10 +1260,23 @@ namespace HaruLauncher
             }
         }
 
+        internal static bool ShouldFlushStandbyAndFileCache(bool manual, bool gameRunning, long totalRamMb, long availableRamMb, int loadPercent)
+        {
+            if (manual)
+            {
+                return !gameRunning || (availableRamMb > 0 && availableRamMb < 1536);
+            }
+            if (gameRunning)
+            {
+                // Avoid evicting DirectStorage / NTFS file cache while playing unless <= 16 GB RAM is critically exhausted.
+                return totalRamMb > 0 && totalRamMb <= 16500 && availableRamMb > 0 && availableRamMb < 1536;
+            }
+            return loadPercent >= 84 && (availableRamMb <= 0 || availableRamMb < 3072);
+        }
+
         public static Dictionary<string, object> RecommendedVramGuard(Dictionary<string, object> hardware)
         {
             int vramMb = Json.Int(Json.PathGetRaw(hardware, "gpu.vramMb"), 0);
-            string vendor = Json.Str(Json.PathGetRaw(hardware, "gpu.vendor"), "unknown").ToLowerInvariant();
             string mode = Mode;
             bool enabled = IsAutoEnabled && mode != "conservative";
             int cardBudgetMb = 0;
@@ -1274,32 +1289,25 @@ namespace HaruLauncher
             {
                 if (vramMb <= 6600)
                 {
-                    cardBudgetMb = Math.Max(3200, vramMb - (vendor == "amd" ? 850 : 950));
-                    streamBudgetMb = vendor == "amd" ? 1350 : 1600;
+                    cardBudgetMb = Math.Max(3400, vramMb - 900);
+                    streamBudgetMb = 1600;
                 }
                 else if (vramMb <= 8700)
                 {
-                    if (vendor == "amd")
+                    // In Smart mode, let modern engines (VODKA / Clancy / Bogdy) use their native DXGI local budget (~7.3 GB on 8 GB GPUs)
+                    // symmetrically on AMD and NVIDIA. Only inject an explicit hard cap in Aggressive mode.
+                    if (mode == "aggressive")
                     {
-                        cardBudgetMb = mode == "aggressive"
-                            ? Math.Max(5100, vramMb - 2600)
-                            : Math.Max(5500, vramMb - 2250);
-                        streamBudgetMb = mode == "aggressive" ? 2000 : 2400;
-                    }
-                    else
-                    {
-                        cardBudgetMb = mode == "aggressive"
-                            ? Math.Max(5600, vramMb - 2000)
-                            : Math.Max(6000, vramMb - 1400);
-                        streamBudgetMb = mode == "aggressive" ? 2200 : 2800;
+                        cardBudgetMb = Math.Max(6200, vramMb - 950);
+                        streamBudgetMb = 2800;
                     }
                 }
                 else if (vramMb <= 12800)
                 {
                     if (mode == "aggressive")
                     {
-                        cardBudgetMb = Math.Max(8200, vramMb - 1800);
-                        streamBudgetMb = 3800;
+                        cardBudgetMb = Math.Max(9200, vramMb - 1500);
+                        streamBudgetMb = 4000;
                     }
                 }
             }
@@ -2293,8 +2301,8 @@ namespace HaruLauncher
                 AddTip(tips, "medium", "DLSS em modo Quality",
                     "Com " + (vram / 1024) + " GB de VRAM, o preset Balanced 1440p + DLSS costuma ser o melhor equilibrio entre nitidez e FPS.");
             else if (vendor == "amd")
-                AddTip(tips, "medium", "FSR 3.1 Quality + Teto WDDM Anti-Spill",
-                    "Em placas AMD de 8 GB (PCIe x8), o launcher limita o card-budget em 6.3 GB e corta reflexos de água/BVH pesados para manter texturas no máximo sem estourar a VRAM para a RAM.");
+                AddTip(tips, "medium", "FSR 3.1 Quality + Orçamento DXGI Nativo",
+                    "Em GPUs AMD de 8 GB, o modo Smart preserva o orçamento DXGI real (~7.3 GB) e aplica cortes cirúrgicos em RT/reflexos/cabelo para manter texturas nítidas sem pressionar level=4. Use o modo Agressivo apenas se precisar impor um teto manual de card-budget.");
 
             if (!avx2)
                 AddTip(tips, "critical", "CPU sem AVX2",

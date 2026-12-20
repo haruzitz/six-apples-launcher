@@ -3147,6 +3147,92 @@ document.getElementById('btnResetGfxDefaults').onclick = () => {
   );
 };
 
+document.getElementById('btnExportGfxProfile').onclick = async () => {
+  const build = currentPlayableBuild() || '';
+  try {
+    const res = await api('/api/graphics/export-profile?build=' + encodeURIComponent(build));
+    if (!res || !res.ok) {
+      toast((res && res.error) || tr('Could not export profile.', 'Não foi possível exportar o perfil.'), 'err');
+      return;
+    }
+    const targetBuild = res.build || build || 'port';
+    const payload = {
+      format: 'sixapples-graphics',
+      version: 1,
+      build: targetBuild,
+      consoleTarget: res.consoleTarget || '',
+      settings: res.settings || {}
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'sixapples-graficos-' + targetBuild.replace(/[^a-zA-Z0-9_-]/g, '') + '.json';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    toast(tr('Profile exported (', 'Perfil exportado (') + (res.count || 0) + tr(' options).', ' opções).'), 'ok');
+  } catch {
+    toast(tr('Could not export profile.', 'Não foi possível exportar o perfil.'), 'err');
+  }
+};
+
+document.getElementById('btnImportGfxProfile').onclick = () => {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.json,.ini,application/json,text/plain';
+  input.onchange = async () => {
+    const file = input.files[0];
+    if (!file) return;
+    try {
+      if (file.size > 131072) {
+        toast(tr('File too large (max 128 KB).', 'Arquivo muito grande (máx. 128 KB).'), 'err');
+        return;
+      }
+      const text = await file.text();
+      let consoleTarget = '';
+      let settings = null;
+      let rawIni = '';
+      let label = file.name;
+      const isIni = /\.ini$/i.test(file.name);
+      if (!isIni && /^\s*\{/.test(text)) {
+        const parsed = JSON.parse(text);
+        if (parsed && parsed.format === 'sixapples-graphics' && parsed.settings && typeof parsed.settings === 'object') {
+          settings = parsed.settings;
+          consoleTarget = typeof parsed.consoleTarget === 'string' ? parsed.consoleTarget : '';
+          if (typeof parsed.name === 'string' && parsed.name.trim()) label = parsed.name.trim();
+        } else if (parsed && parsed.format === 'haru-profile' && parsed.data && typeof parsed.data === 'object') {
+          settings = parsed.data;
+        } else if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          settings = parsed;
+        } else {
+          throw new Error('invalid-json');
+        }
+      } else {
+        rawIni = text;
+      }
+      const build = currentPlayableBuild() || '';
+      confirmDialog(
+        tr('Import graphics profile', 'Importar perfil gráfico'),
+        tr('Apply graphics profile from ', 'Aplicar o perfil gráfico de ') + label + (build ? ' (' + build + ')' : '') + '?',
+        async () => {
+          const res = await api('/api/graphics/import-profile', {
+            method: 'POST',
+            body: { build, consoleTarget, settings, rawIni }
+          });
+          toast(res && res.ok ? (res.message || tr('Profile imported!', 'Perfil importado!')) : ((res && res.error) || tr('Failed to import profile.', 'Falha ao importar perfil.')), res && res.ok ? 'ok' : 'err');
+          await loadGraphicsOverview();
+          window.dispatchEvent(new Event('haru-ready'));
+        }
+      );
+    } catch {
+      toast(tr('Invalid or incompatible profile file.', 'Arquivo inválido ou incompatível.'), 'err');
+    }
+  };
+  input.click();
+};
+
 /* ------------------------------ downloads ------------------------------ */
 
 async function loadDownloads() {

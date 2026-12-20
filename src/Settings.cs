@@ -754,14 +754,21 @@ namespace HaruLauncher
 
         public static Dictionary<string, object> ApplyPresetUniversal(string presetId, string buildId, bool syncAllPorts)
         {
+            return ApplyPresetUniversalForHardware(presetId, buildId, syncAllPorts, Hardware.Report());
+        }
+
+        internal static Dictionary<string, object> ApplyPresetUniversalForHardware(string presetId, string buildId, bool syncAllPorts, Dictionary<string, object> hw)
+        {
             Dictionary<string, object> res = new Dictionary<string, object>();
             res["ok"] = false;
             try
             {
                 LiveSync.GlobalSettingsSync = syncAllPorts;
-                Dictionary<string, object> hw = Hardware.Report();
+                if (hw == null) hw = Hardware.Report();
                 string gpuName = Json.Str(Json.PathGetRaw(hw, "gpu.name"), "");
-                string vendor = Json.Str(Json.PathGetRaw(hw, "gpu.vendor"), "unknown").ToLowerInvariant();
+                string vendor = Json.Str(Json.PathGetRaw(hw, "gpu.vendor"), "").ToLowerInvariant();
+                if (string.IsNullOrEmpty(vendor) || vendor == "unknown")
+                    vendor = Hardware.VendorOf(gpuName);
                 int vramMb = Json.Int(Json.PathGetRaw(hw, "gpu.vramMb"), 8192);
                 bool isRtx = vendor == "nvidia" && gpuName.IndexOf("RTX", StringComparison.OrdinalIgnoreCase) >= 0;
                 bool isVodka = Builds.IsVodkaSchemaBuild(buildId, null);
@@ -868,6 +875,7 @@ namespace HaruLauncher
                     if (vramMb > 0 && vramMb <= 9500)
                         ApplySurgicalVramCuts(changes);
                     bool tier8Plus = vramMb == 0 || vramMb >= 7500;
+                    bool tier10Plus = vramMb == 0 || vramMb > 9500;
                     changes["resolution"] = "1920x1080";
                     if (!isVodka) changes["vsync"] = "off";
                     changes["hdr"] = "off";
@@ -887,19 +895,19 @@ namespace HaruLauncher
                     changes["lighting_quality"] = "high";
                     changes["subsurface_scatter_quality"] = "ultra";
                     changes["decal_quality"] = "ultra";
-                    changes["texture_quality"] = tier8Plus ? "ultra" : "high";
+                    changes["texture_quality"] = tier10Plus ? "ultra" : "high";
                     changes["timecycle_quality"] = "high";
                     changes["alpha_transmission"] = "high";
-                    changes["shadow_soft_shadows"] = "high";
+                    changes["shadow_soft_shadows"] = tier10Plus ? "high" : "low";
                     changes["global_illumination_quality"] = "medium";
-                    changes["reflection_quality"] = tier8Plus ? "medium" : "low";
-                    changes["ssro_sample_count"] = tier8Plus ? "2" : "1";
-                    changes["rt_directional_shadows"] = tier8Plus ? "medium" : "low";
-                    changes["rt_dynamic_shadows"] = tier8Plus ? "on" : "off";
-                    changes["pom_quality"] = tier8Plus ? "medium" : "low";
-                    changes["hair_gpu_memory_budget"] = tier8Plus ? "high" : "low";
-                    changes["hair_simulation_quality"] = tier8Plus ? "high" : "low";
-                    changes["fur_display_quality"] = tier8Plus ? "high" : "medium";
+                    changes["reflection_quality"] = tier10Plus ? "medium" : "low";
+                    changes["ssro_sample_count"] = tier10Plus ? "2" : "1";
+                    changes["rt_directional_shadows"] = tier10Plus ? "medium" : "low";
+                    changes["rt_dynamic_shadows"] = tier10Plus ? "on" : "off";
+                    changes["pom_quality"] = tier10Plus ? "medium" : "low";
+                    changes["hair_gpu_memory_budget"] = tier10Plus ? "high" : "low";
+                    changes["hair_simulation_quality"] = tier10Plus ? "high" : (tier8Plus ? "medium" : "low");
+                    changes["fur_display_quality"] = tier10Plus ? "high" : "medium";
                     changes["grass_lod"] = "0.5";
                     if (isVodka)
                     {
@@ -909,8 +917,8 @@ namespace HaruLauncher
                         changes["depth_of_field"] = "off";
                         changes["aim_vignette"] = "off";
                         changes["heat_haze"] = "off";
-                        changes["ped_max_texture_quality"] = "ultra";
-                        changes["ped_prop_max_texture_quality"] = "ultra";
+                        changes["ped_max_texture_quality"] = tier10Plus ? "ultra" : "high";
+                        changes["ped_prop_max_texture_quality"] = tier10Plus ? "ultra" : "high";
                         changes["vehicle_max_texture_quality"] = "high";
                         changes["weapon_max_texture_quality"] = "high";
                         changes["decoration_resolution_shift"] = "0";
@@ -923,11 +931,11 @@ namespace HaruLauncher
                         changes["film_grain"] = "off";
                         changes["weather_fix"] = "on";
                         changes["dlss_rr"] = "off";
-                        changes["people_texture_limit"] = "ultra";
-                        changes["people_props_texture_limit"] = "ultra";
+                        changes["people_texture_limit"] = tier10Plus ? "ultra" : "high";
+                        changes["people_props_texture_limit"] = tier10Plus ? "ultra" : "high";
                         changes["vehicle_texture_limit"] = "high";
                         changes["weapon_texture_limit"] = "high";
-                        changes["mirror_quality"] = tier8Plus ? "medium" : "low";
+                        changes["mirror_quality"] = tier10Plus ? "medium" : "low";
                         changes["decoration_texture_shift"] = "0";
                         changes["texture_upgrades_a_frame"] = "20";
                         changes["texture_level_bias"] = "-0.5";
@@ -1080,6 +1088,283 @@ namespace HaruLauncher
             if (LiveSync.GlobalSettingsSync || string.IsNullOrEmpty(buildId)) Config.Set("graphics.consoleTarget", "auto");
             Config.Set("graphics.visualPreset", "equilibrio");
             return ApplyPresetUniversal("equilibrio", buildId, LiveSync.GlobalSettingsSync);
+        }
+
+        private static string ResolveGraphicsBuildId(string buildId)
+        {
+            string id = (buildId ?? "").Trim();
+            if (id.Length > 0) return id;
+            try
+            {
+                List<Dictionary<string, object>> installed = Builds.Installed();
+                string first = "";
+                foreach (Dictionary<string, object> b in installed)
+                {
+                    string bid = Json.Str(Json.Opt(b, "id"), "");
+                    if (bid.Length == 0) continue;
+                    if (first.Length == 0) first = bid;
+                    if (Json.Bool(Json.Opt(b, "exeExists"), false)) return bid;
+                }
+                if (first.Length > 0) return first;
+            }
+            catch { }
+            return "";
+        }
+
+        private static string MapGraphicsAlias(string key, bool isVodka)
+        {
+            string k = key.ToLowerInvariant();
+            if (isVodka)
+            {
+                if (k == "people_texture_limit") return "ped_max_texture_quality";
+                if (k == "people_props_texture_limit") return "ped_prop_max_texture_quality";
+                if (k == "vehicle_texture_limit") return "vehicle_max_texture_quality";
+                if (k == "weapon_texture_limit") return "weapon_max_texture_quality";
+                if (k == "texture_level_bias") return "manual_mip_bias";
+                if (k == "object_detail_distance") return "lod_scale";
+                if (k == "decoration_texture_shift") return "decoration_resolution_shift";
+                if (k == "texture_upgrades_a_frame") return "max_tex_upgrades_per_frame";
+                if (k == "dlss_rr") return "ray_reconstruction";
+                if (k == "borderless") return "display_mode";
+            }
+            else
+            {
+                if (k == "ped_max_texture_quality") return "people_texture_limit";
+                if (k == "ped_prop_max_texture_quality") return "people_props_texture_limit";
+                if (k == "vehicle_max_texture_quality") return "vehicle_texture_limit";
+                if (k == "weapon_max_texture_quality") return "weapon_texture_limit";
+                if (k == "manual_mip_bias") return "texture_level_bias";
+                if (k == "lod_scale") return "object_detail_distance";
+                if (k == "decoration_resolution_shift") return "decoration_texture_shift";
+                if (k == "max_tex_upgrades_per_frame") return "texture_upgrades_a_frame";
+                if (k == "ray_reconstruction") return "dlss_rr";
+                if (k == "display_mode") return "borderless";
+            }
+            return key;
+        }
+
+        public static Dictionary<string, object> ExportProfile(string buildId)
+        {
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            res["ok"] = false;
+            try
+            {
+                string id = ResolveGraphicsBuildId(buildId);
+                if (id.Length == 0)
+                {
+                    res["error"] = "Nenhum port instalado encontrado.";
+                    return res;
+                }
+
+                Dictionary<string, string> settings = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                string iniPath = NativeProfile(id);
+                if (File.Exists(iniPath))
+                {
+                    foreach (string line in File.ReadAllLines(iniPath, Encoding.UTF8))
+                    {
+                        string trim = (line ?? "").Trim();
+                        if (trim.Length == 0 || trim.StartsWith(";") || trim.StartsWith("#") || trim.StartsWith("[")) continue;
+                        int eq = trim.IndexOf('=');
+                        if (eq <= 0) continue;
+                        string key = trim.Substring(0, eq).Trim();
+                        string val = trim.Substring(eq + 1).Trim();
+                        if (key.Length == 0 || val.Length == 0) continue;
+                        if (string.Equals(val, "default", StringComparison.OrdinalIgnoreCase)) continue;
+                        if (!Regex.IsMatch(key, @"^[a-zA-Z0-9_]{2,48}$")) continue;
+                        settings[key] = val;
+                    }
+                }
+
+                string ct = Json.Str(Config.Get("graphics.consoleTarget." + id, ""), "");
+                if (ct.Length == 0) ct = Json.Str(Config.Get("graphics.consoleTarget", ""), "");
+
+                Dictionary<string, object> settingsOut = new Dictionary<string, object>();
+                foreach (KeyValuePair<string, string> kv in settings)
+                    settingsOut[kv.Key] = kv.Value;
+
+                res["ok"] = true;
+                res["format"] = "sixapples-graphics";
+                res["version"] = 1;
+                res["build"] = id;
+                res["consoleTarget"] = ct;
+                res["count"] = settingsOut.Count;
+                res["settings"] = settingsOut;
+            }
+            catch (Exception ex)
+            {
+                res["error"] = ex.Message;
+            }
+            return res;
+        }
+
+        public static Dictionary<string, object> ImportProfile(string buildId, string consoleTarget, Dictionary<string, object> settingsObj, string rawIniText)
+        {
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            res["ok"] = false;
+            try
+            {
+                string id = ResolveGraphicsBuildId(buildId);
+                if (id.Length == 0)
+                {
+                    res["error"] = "Nenhum port instalado encontrado.";
+                    return res;
+                }
+
+                Dictionary<string, string> parsed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                if (settingsObj != null && settingsObj.Count > 0)
+                {
+                    foreach (KeyValuePair<string, object> kv in settingsObj)
+                    {
+                        string k = (kv.Key ?? "").Trim();
+                        string v = kv.Value == null ? "" : Convert.ToString(kv.Value, CultureInfo.InvariantCulture).Trim();
+                        if (k.Length == 0 || v.Length == 0) continue;
+                        parsed[k] = v;
+                    }
+                }
+                else if (!string.IsNullOrEmpty(rawIniText))
+                {
+                    string[] lines = rawIniText.Split(new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                    foreach (string line in lines)
+                    {
+                        string trim = (line ?? "").Trim();
+                        if (trim.Length == 0 || trim.StartsWith(";") || trim.StartsWith("#") || trim.StartsWith("[")) continue;
+                        int eq = trim.IndexOf('=');
+                        if (eq <= 0) continue;
+                        string k = trim.Substring(0, eq).Trim();
+                        string v = trim.Substring(eq + 1).Trim();
+                        if (k.Length == 0 || v.Length == 0) continue;
+                        parsed[k] = v;
+                    }
+                }
+
+                if (parsed.Count == 0)
+                {
+                    res["error"] = "Nenhuma configuração válida encontrada no arquivo.";
+                    return res;
+                }
+
+                bool isVodka = Builds.IsVodkaSchemaBuild(id, null);
+                Dictionary<string, object> hw = Hardware.Report();
+                string gpuName = Json.Str(Json.PathGetRaw(hw, "gpu.name"), "");
+                string vendor = Json.Str(Json.PathGetRaw(hw, "gpu.vendor"), "").ToLowerInvariant();
+                if (string.IsNullOrEmpty(vendor) || vendor == "unknown")
+                    vendor = Hardware.VendorOf(gpuName);
+                bool isRtx = vendor == "nvidia" && gpuName.IndexOf("RTX", StringComparison.OrdinalIgnoreCase) >= 0;
+
+                Dictionary<string, string> changes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (KeyValuePair<string, string> kv in parsed)
+                {
+                    string rawKey = kv.Key;
+                    string rawVal = kv.Value;
+                    if (!Regex.IsMatch(rawKey, @"^[a-zA-Z0-9_]{2,48}$")) continue;
+                    if (!Regex.IsMatch(rawVal, @"^[a-zA-Z0-9_%., /+-]{1,64}$")) continue;
+
+                    string mappedKey = MapGraphicsAlias(rawKey, isVodka);
+                    string mappedVal = rawVal;
+
+                    if (isVodka && string.Equals(rawKey, "borderless", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (string.Equals(rawVal, "on", StringComparison.OrdinalIgnoreCase)) mappedVal = "borderless";
+                        else if (string.Equals(rawVal, "off", StringComparison.OrdinalIgnoreCase)) mappedVal = "windowed";
+                    }
+                    else if (!isVodka && string.Equals(rawKey, "display_mode", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (string.Equals(rawVal, "borderless", StringComparison.OrdinalIgnoreCase)) mappedVal = "on";
+                        else if (string.Equals(rawVal, "windowed", StringComparison.OrdinalIgnoreCase)) mappedVal = "off";
+                    }
+
+                    string lowerKey = mappedKey.ToLowerInvariant();
+                    if (!isRtx)
+                    {
+                        if ((lowerKey == "upscaler" || lowerKey == "frame_generator") &&
+                            string.Equals(mappedVal, "dlss", StringComparison.OrdinalIgnoreCase))
+                        {
+                            mappedVal = "fsr";
+                        }
+                        if (lowerKey == "reflex" || lowerKey == "ray_reconstruction" || lowerKey == "dlss_rr")
+                            continue;
+                    }
+                    if (vendor == "nvidia" && lowerKey == "antilag2")
+                        mappedVal = "off";
+
+                    if (!Regex.IsMatch(mappedKey, @"^[a-zA-Z0-9_]{2,48}$")) continue;
+                    if (!Regex.IsMatch(mappedVal, @"^[a-zA-Z0-9_%., /+-]{1,64}$")) continue;
+
+                    if (!string.Equals(mappedKey, rawKey, StringComparison.OrdinalIgnoreCase) && changes.ContainsKey(mappedKey))
+                        continue;
+
+                    changes[mappedKey] = mappedVal;
+                }
+
+                if (changes.Count == 0)
+                {
+                    res["error"] = "Nenhuma configuração válida encontrada no arquivo.";
+                    return res;
+                }
+
+                string ct = (consoleTarget ?? "").Trim().ToLowerInvariant();
+                if (ct == "series-s" || ct == "series-x" || ct == "auto")
+                {
+                    Config.Set("graphics.consoleTarget." + id, ct);
+                    if (LiveSync.GlobalSettingsSync) Config.Set("graphics.consoleTarget", ct);
+                }
+                else
+                {
+                    ct = Json.Str(Config.Get("graphics.consoleTarget." + id, ""), "");
+                }
+
+                LiveSync.PropagateSettingsFromLauncher(id, "settings", changes);
+                if (!LiveSync.GlobalSettingsSync)
+                {
+                    CleanPortSettingsIni(id);
+                }
+                else if (Directory.Exists(Paths.Builds))
+                {
+                    foreach (string dir in Directory.GetDirectories(Paths.Builds))
+                    {
+                        string bid = Path.GetFileName(dir);
+                        if (!bid.StartsWith("_")) CleanPortSettingsIni(bid);
+                    }
+                }
+
+                if (changes.ContainsKey("resolution") || changes.ContainsKey("motion_blur") || changes.ContainsKey("vrs_enabled"))
+                {
+                    int rw = 1920, rh = 1080;
+                    string resStr = "";
+                    if (changes.TryGetValue("resolution", out resStr))
+                    {
+                        string[] dims = resStr.Split('x');
+                        if (dims.Length == 2)
+                        {
+                            int pw = 0, ph = 0;
+                            if (int.TryParse(dims[0], out pw) && pw > 0) rw = pw;
+                            if (int.TryParse(dims[1], out ph) && ph > 0) rh = ph;
+                        }
+                    }
+                    string mbVal = "";
+                    bool mb = changes.TryGetValue("motion_blur", out mbVal) &&
+                        (string.Equals(mbVal, "on", StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(mbVal, "true", StringComparison.OrdinalIgnoreCase) ||
+                         mbVal == "1");
+                    string vrsVal = "";
+                    bool vrs = changes.TryGetValue("vrs_enabled", out vrsVal) &&
+                        (string.Equals(vrsVal, "on", StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(vrsVal, "true", StringComparison.OrdinalIgnoreCase) ||
+                         vrsVal == "1");
+                    SanitizeStorageSettingsXml(rw, rh, mb, vrs, false);
+                }
+
+                res["ok"] = true;
+                res["build"] = id;
+                res["appliedCount"] = changes.Count;
+                res["consoleTarget"] = ct;
+                res["message"] = "Perfil gráfico importado (" + changes.Count + " opções aplicadas)!";
+            }
+            catch (Exception ex)
+            {
+                res["error"] = ex.Message;
+            }
+            return res;
         }
     }
 

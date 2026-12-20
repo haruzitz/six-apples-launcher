@@ -424,6 +424,14 @@ namespace HaruLauncher
                         Json.Str(Json.Opt(ctx.Body, "value"), ""));
                 case "POST /api/graphics/reset":
                     return Graphics.ResetToDefaults(Json.Str(Json.Opt(ctx.Body, "build"), ""));
+                case "GET /api/graphics/export-profile":
+                    return Graphics.ExportProfile(ctx.Query.ContainsKey("build") ? ctx.Query["build"] : "");
+                case "POST /api/graphics/import-profile":
+                    return Graphics.ImportProfile(
+                        Json.Str(Json.Opt(ctx.Body, "build"), ""),
+                        Json.Str(Json.Opt(ctx.Body, "consoleTarget"), ""),
+                        Json.Obj(Json.Opt(ctx.Body, "settings")),
+                        Json.Str(Json.Opt(ctx.Body, "rawIni"), ""));
                 case "GET /api/graphics":
                     {
                         Dictionary<string, object> payload = new Dictionary<string, object>();

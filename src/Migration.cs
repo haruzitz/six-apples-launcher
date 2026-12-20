@@ -902,7 +902,7 @@ namespace HaruLauncher
                 case "kelvaroq":
                     targetId = "kelvaroq";
                     displayName = "Kelvaroq";
-                    repoUrl = "https://kelvaroq.eu/";
+                    repoUrl = Kelvaroq.GitUrl;
                     break;
                 default:
                     string slug = Catalog.Slug(string.IsNullOrEmpty(folderName) ? family : folderName);

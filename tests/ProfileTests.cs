@@ -232,24 +232,15 @@ class ProfileTests
         var cfgVodka = typeof(Builds).GetMethod("ConfigureVodkaForProfile", flags);
         var catPsi = new ProcessStartInfo(Path.Combine(Paths.Builds, "vodka-0-6-3", "bin", "vodka.exe")) { UseShellExecute = false };
         cfgVodka.Invoke(null, new object[] { catPsi, new Map { { "gpu", new Map { { "name", "AMD Radeon RX 7600" }, { "vramMb", 8192 } } } }, Path.Combine(Paths.Builds, "vodka-0-6-3") });
-        Check(catPsi.EnvironmentVariables["LARP_PIPELINE_BANNER"] == "startup" &&
-              catPsi.EnvironmentVariables["LARP_HIDE_PIPELINE_BANNER"] == null &&
-              catPsi.EnvironmentVariables["LARP_UPSCALER"] == "fsr" &&
-              catPsi.EnvironmentVariables["LARP_UPSCALER_SCALE"] == "balanced" &&
-              catPsi.EnvironmentVariables["LARP_SHARPENING"] == "0.7" &&
-              catPsi.EnvironmentVariables["LARP_KEPT_MIPS_MB"] == "512" &&
-              catPsi.EnvironmentVariables["LARP_DRIVER_CACHE_TRIM"] == "0" &&
-              catPsi.EnvironmentVariables["LARP_FRAME_GENERATOR"] == "fsr" &&
-              catPsi.EnvironmentVariables["LARP_FRAME_GENERATION"] == "off", "catalog vodka AMD FSR Balanced, 512MB mips, FG off & startup banner");
-
-        string vodkaIniPath = Path.Combine(Paths.Builds, "vodka-0-6-3", "data", "7952987A", "settings.ini");
-        Touch(vodkaIniPath);
-        File.WriteAllText(vodkaIniPath, "upscaler_mode = quality\r\nframe_generation = 2x\r\n");
-        var iniOverridePsi = new ProcessStartInfo(Path.Combine(Paths.Builds, "vodka-0-6-3", "bin", "vodka.exe")) { UseShellExecute = false };
-        cfgVodka.Invoke(null, new object[] { iniOverridePsi, new Map { { "gpu", new Map { { "name", "AMD Radeon RX 7600" }, { "vramMb", 8192 } } } }, Path.Combine(Paths.Builds, "vodka-0-6-3") });
-        Check(iniOverridePsi.EnvironmentVariables["LARP_UPSCALER_SCALE"] == "quality" &&
-              iniOverridePsi.EnvironmentVariables["LARP_FRAME_GENERATION"] == "2x", "catalog vodka respects settings.ini overrides");
-        File.Delete(vodkaIniPath);
+        Check(catPsi.EnvironmentVariables["LARP_DATA_DIR"] == Path.Combine(Paths.Builds, "vodka-0-6-3", "data") &&
+              catPsi.EnvironmentVariables["LARP_CACHE_DIR"] == Path.Combine(Paths.Builds, "vodka-0-6-3", "cache") &&
+              catPsi.EnvironmentVariables["LARP_SHADER_REPLACE"] == Path.Combine(Paths.Builds, "vodka-0-6-3", "bin", "shader-replace") &&
+              catPsi.EnvironmentVariables["LARP_UPSCALER"] == null &&
+              catPsi.EnvironmentVariables["LARP_UPSCALER_SCALE"] == null &&
+              catPsi.EnvironmentVariables["LARP_KEPT_MIPS_MB"] == null &&
+              catPsi.EnvironmentVariables["LARP_DRIVER_CACHE_TRIM"] == null &&
+              catPsi.EnvironmentVariables["LARP_ARENA_KEEP"] == null &&
+              catPsi.EnvironmentVariables["LARP_THIN_THREADS"] == null, "stock catalog vodka stays clean without overriding settings.ini or injecting fork flags");
 
         string vBinDir = Path.Combine(Paths.Builds, "vodka-0-6-3", "bin");
         Touch(Path.Combine(vBinDir, "streamline", "sl.interposer.dll"));
@@ -257,8 +248,16 @@ class ProfileTests
         var rtxCatPsi = new ProcessStartInfo(Path.Combine(vBinDir, "vodka.exe")) { UseShellExecute = false };
         cfgVodka.Invoke(null, new object[] { rtxCatPsi, new Map { { "gpu", new Map { { "name", "NVIDIA GeForce RTX 4070" }, { "vramMb", 12288 } } } }, Path.Combine(Paths.Builds, "vodka-0-6-3") });
         Check(rtxCatPsi.EnvironmentVariables["LARP_STREAMLINE_DIR"] == Path.Combine(vBinDir, "streamline") &&
-              rtxCatPsi.EnvironmentVariables["LARP_MFG_UNLOCKER"] == Path.Combine(vBinDir, "mfg", "MFGUnlocker.dll") &&
-              rtxCatPsi.EnvironmentVariables["LARP_UPSCALER"] == "dlss", "catalog vodka RTX Streamline & MFGUnlocker wired");
+              rtxCatPsi.EnvironmentVariables["LARP_MFG_UNLOCKER"] == null &&
+              rtxCatPsi.EnvironmentVariables["LARP_UPSCALER"] == null, "stock catalog vodka RTX wires Streamline and does not auto-inject MFGUnlocker");
+
+        string vodkaIniPath = Path.Combine(Paths.Builds, "vodka-0-6-3", "data", "7952987A", "settings.ini");
+        Touch(vodkaIniPath);
+        File.WriteAllText(vodkaIniPath, "mfg_unlocker = on\r\n");
+        var mfgOnPsi = new ProcessStartInfo(Path.Combine(vBinDir, "vodka.exe")) { UseShellExecute = false };
+        cfgVodka.Invoke(null, new object[] { mfgOnPsi, new Map { { "gpu", new Map { { "name", "NVIDIA GeForce RTX 4070" }, { "vramMb", 12288 } } } }, Path.Combine(Paths.Builds, "vodka-0-6-3") });
+        Check(mfgOnPsi.EnvironmentVariables["LARP_MFG_UNLOCKER"] == Path.Combine(vBinDir, "mfg", "MFGUnlocker.dll"), "stock catalog vodka injects MFGUnlocker when opted-in via settings.ini");
+        File.Delete(vodkaIniPath);
 
         // Regression tests for PipelineProcess.Protocol & Optimizer.PipelineLine (VODKA + prepare-shaders)
         Type ppType = typeof(Builds).Assembly.GetType("HaruLauncher.PipelineProcess");
@@ -346,29 +345,46 @@ class ProfileTests
         // Regression tests for Smart Session Optimizer, Per-Port Isolation & Native DXGI Budget
         Check(!LiveSync.GlobalSettingsSync, "Per-port graphics isolation enabled by default");
         Check(Optimizer.IsAutoEnabled && Optimizer.Mode == "smart", "Optimizer auto anti-lag enabled with smart default");
-        Check(catPsi.EnvironmentVariables["LARP_KEPT_MIPS_MB"] == "512" &&
-              catPsi.EnvironmentVariables["LARP_DRIVER_CACHE_TRIM"] == "0" &&
-              catPsi.EnvironmentVariables["LARP_ARENA_KEEP"] == "0" &&
-              catPsi.EnvironmentVariables["LARP_BG_ECORES"] == "1" &&
-              catPsi.EnvironmentVariables["LARP_DSTORAGE_CACHE_GB"] == "12", "catalog vodka 8GB RX 7600 anti-lag & VRAM env vars");
-        var cat32Psi = new ProcessStartInfo(Path.Combine(vBinDir, "vodka.exe")) { UseShellExecute = false };
-        cfgVodka.Invoke(null, new object[] { cat32Psi, new Map { { "gpu", new Map { { "name", "AMD Radeon RX 7600" }, { "vramMb", 8192 } } }, { "ram", new Map { { "totalMb", 32768 } } } }, Path.Combine(Paths.Builds, "vodka-0-6-3") });
-        Check(cat32Psi.EnvironmentVariables["LARP_ARENA_KEEP"] == "128" &&
-              cat32Psi.EnvironmentVariables["LARP_DRIVER_CACHE_TRIM"] == "0" &&
-              rtxCatPsi.EnvironmentVariables["LARP_DRIVER_CACHE_TRIM"] == "1", "32GB RAM keeps 128MB arena & DXCache trim stays NVIDIA-only");
+        string forkBinDir = Path.Combine(Paths.Builds, "fork-test", "bin");
+        string forkExePath = Path.Combine(forkBinDir, "larp.exe");
+        Touch(forkExePath);
+        var fork16Psi = new ProcessStartInfo(forkExePath) { UseShellExecute = false };
+        cfgVodka.Invoke(null, new object[] { fork16Psi, new Map { { "gpu", new Map { { "name", "AMD Radeon RX 7600" }, { "vramMb", 8192 } } }, { "ram", new Map { { "totalMb", 16384 } } } }, Path.Combine(Paths.Builds, "fork-test") });
+        Check(fork16Psi.EnvironmentVariables["LARP_KEPT_MIPS_MB"] == "512" &&
+              fork16Psi.EnvironmentVariables["LARP_DRIVER_CACHE_TRIM"] == "0" &&
+              fork16Psi.EnvironmentVariables["LARP_ARENA_KEEP"] == "0" &&
+              fork16Psi.EnvironmentVariables["LARP_BG_ECORES"] == "1" &&
+              fork16Psi.EnvironmentVariables["LARP_DSTORAGE_CACHE_GB"] == "12", "non-stock fork 8GB RX 7600 16GB RAM anti-lag & VRAM env vars");
+        var fork32Psi = new ProcessStartInfo(forkExePath) { UseShellExecute = false };
+        cfgVodka.Invoke(null, new object[] { fork32Psi, new Map { { "gpu", new Map { { "name", "AMD Radeon RX 7600" }, { "vramMb", 8192 } } }, { "ram", new Map { { "totalMb", 32768 } } } }, Path.Combine(Paths.Builds, "fork-test") });
+        var forkRtxPsi = new ProcessStartInfo(forkExePath) { UseShellExecute = false };
+        cfgVodka.Invoke(null, new object[] { forkRtxPsi, new Map { { "gpu", new Map { { "name", "NVIDIA GeForce RTX 4070" }, { "vramMb", 12288 } } }, { "ram", new Map { { "totalMb", 32768 } } } }, Path.Combine(Paths.Builds, "fork-test") });
+        Check(fork32Psi.EnvironmentVariables["LARP_ARENA_KEEP"] == "128" &&
+              fork32Psi.EnvironmentVariables["LARP_DRIVER_CACHE_TRIM"] == "0" &&
+              forkRtxPsi.EnvironmentVariables["LARP_DRIVER_CACHE_TRIM"] == "1", "32GB RAM keeps 128MB arena & DXCache trim stays NVIDIA-only");
 
         string fakeBudgetExe = Path.Combine(Paths.Cache, "fake-budget-runner.exe");
         Touch(fakeBudgetExe);
         File.WriteAllText(fakeBudgetExe, "usage: --card-budget <MB> --stream-budget <MB>");
-        string smart8GbArgs = Optimizer.BuildLaunchBudgetArgs(fakeBudgetExe, "--console series-s", new Map { { "gpu", new Map { { "vramMb", 8192 } } } });
-        Check(smart8GbArgs.Contains("--card-budget 6566") && smart8GbArgs.Contains("--stream-budget 3050"),
-              "Smart mode protects 8GB GPUs from WDDM PCIe VRAM spill (--card-budget 6566 --stream-budget 3050)");
+        string smart8GbAmdArgs = Optimizer.BuildLaunchBudgetArgs(fakeBudgetExe, "--console series-s", new Map { { "gpu", new Map { { "vendor", "amd" }, { "vramMb", 8192 } } } });
+        string smart8GbNvArgs = Optimizer.BuildLaunchBudgetArgs(fakeBudgetExe, "--console series-s", new Map { { "gpu", new Map { { "vendor", "nvidia" }, { "vramMb", 8192 } } } });
+        Check(smart8GbAmdArgs == "" && smart8GbNvArgs == "",
+              "Smart mode lets 8GB AMD & NVIDIA GPUs use native DXGI local budget without hard --card-budget cut");
         string smart16GbArgs = Optimizer.BuildLaunchBudgetArgs(fakeBudgetExe, "--console series-x", new Map { { "gpu", new Map { { "vramMb", 16384 } } } });
         Check(smart16GbArgs == "", "Smart mode leaves 16GB+ GPUs uncapped");
         string budget6GbArgs = Optimizer.BuildLaunchBudgetArgs(fakeBudgetExe, "--console series-s", new Map { { "gpu", new Map { { "vramMb", 6144 } } } });
-        Check(budget6GbArgs.Contains("--card-budget 5294") && budget6GbArgs.Contains("--stream-budget 1350"), "VRAM Guard emits --card-budget and --stream-budget on <= 6 GB GPUs");
+        Check(budget6GbArgs.Contains("--card-budget 5244") && budget6GbArgs.Contains("--stream-budget 1600"), "VRAM Guard emits --card-budget 5244 and --stream-budget 1600 on <= 6 GB GPUs");
         string noDupArgs = Optimizer.BuildLaunchBudgetArgs(fakeBudgetExe, "--card-budget 5000 --stream-budget 1200", new Map { { "gpu", new Map { { "vramMb", 6144 } } } });
         Check(noDupArgs == "", "VRAM Guard does not duplicate user budget args");
+        Optimizer.SetMode("aggressive");
+        try
+        {
+            string agg8GbAmdArgs = Optimizer.BuildLaunchBudgetArgs(fakeBudgetExe, "--console series-s", new Map { { "gpu", new Map { { "vendor", "amd" }, { "vramMb", 8192 } } } });
+            string agg8GbNvArgs = Optimizer.BuildLaunchBudgetArgs(fakeBudgetExe, "--console series-s", new Map { { "gpu", new Map { { "vendor", "nvidia" }, { "vramMb", 8192 } } } });
+            Check(agg8GbAmdArgs == agg8GbNvArgs && agg8GbAmdArgs.Contains("--card-budget 7242") && agg8GbAmdArgs.Contains("--stream-budget 2800"),
+                  "Aggressive mode applies symmetric 8GB VRAM Guard (--card-budget 7242 --stream-budget 2800) on AMD and NVIDIA");
+        }
+        finally { Optimizer.SetMode("smart"); }
 
         var trimRes = Optimizer.TrimRam(true, true);
         Check(Json.Bool(Json.Opt(trimRes, "ok"), false) &&
@@ -443,6 +459,8 @@ class ProfileTests
             "{\"hash\":\"0x0D0FF113D58B1E2A\",\"name\":\"TASK::IS_PED_GETTING_UP\",\"rva\":\"0x044C0660\"}," +
             "{\"hash\":\"0xD91829BF21492ADE\",\"name\":\"TASK::IS_PED_IN_WRITHE\",\"rva\":\"0x044C06E0\"}," +
             "{\"hash\":\"0x1C090F3BAF70AFAC\",\"name\":\"TASK::_IS_PED_LOOKING_AT_COORD\",\"rva\":\"0x044C0760\"}]}");
+        string rpcLuauPath = Path.Combine(clBin, "scripts", "discord_rpc.luau");
+        if (File.Exists(rpcLuauPath)) File.Delete(rpcLuauPath);
         Essentials.EnsureViseRuntime(clBin);
         string sanitizedMap = File.ReadAllText(natMapPath);
         var sanitizedDoc = Json.Obj(Json.Parse(sanitizedMap));
@@ -456,7 +474,7 @@ class ProfileTests
               sanitizedMap.Contains("0x0D0FF113D58B1E2A") &&
               sanitizedMap.Contains("0x1C090F3BAF70AFAC") &&
               !Essentials.SanitizeViseNativeMap(clBin),
-              "EnsureViseRuntime strips unwanted hooks, shields deadlocking native 0xD91829BF21492ADE, disables 40Hz luau disk watch, and keeps VISE 0.7.1 + ViceHook");
+              "EnsureViseRuntime strips unwanted hooks, shields deadlocking native 0xD91829BF21492ADE, disables 40Hz luau disk watch when no top-level scripts exist, and keeps VISE 0.7.1 + ViceHook");
 
         string cachedRpcZip = Path.Combine(Paths.Cache, "gta6-discord-rpc-windows-x64.zip");
         if (File.Exists(cachedRpcZip))
@@ -553,15 +571,15 @@ class ProfileTests
               whAmdPsi.EnvironmentVariables["LARP_SUBMIT_SPIN"] == "0" &&
               whAmdPsi.EnvironmentVariables["LARP_RT"] == null &&
               whAmdPsi.EnvironmentVariables["LARP_DROP_UNBUILT_RT"] == null &&
-              whAmdPsi.EnvironmentVariables["LARP_THIN_PRIORITY"] == "normal" &&
-              whAmdPsi.EnvironmentVariables["LARP_THIN_EARLY_PRIORITY"] == "0" &&
-              whAmdPsi.EnvironmentVariables["LARP_DSTORAGE_WORKERS"] == "2" &&
-              whAmdPsi.EnvironmentVariables["LARP_TITLE_PRIORITY_MAX"] == "0" &&
-              whAmdPsi.EnvironmentVariables["LARP_THIN_THREADS"] == "3" &&
+              whAmdPsi.EnvironmentVariables["LARP_THIN_PRIORITY"] == "above_normal" &&
+              whAmdPsi.EnvironmentVariables["LARP_THIN_EARLY_PRIORITY"] == "1" &&
+              whAmdPsi.EnvironmentVariables["LARP_DSTORAGE_WORKERS"] == Math.Min(4, Math.Max(2, Math.Max(4, Environment.ProcessorCount) / 3)).ToString(System.Globalization.CultureInfo.InvariantCulture) &&
+              whAmdPsi.EnvironmentVariables["LARP_TITLE_PRIORITY_MAX"] == "1" &&
+              whAmdPsi.EnvironmentVariables["LARP_THIN_THREADS"] == (Math.Max(4, Environment.ProcessorCount) <= 8 ? "3" : Math.Min(6, Math.Max(4, Math.Max(4, Environment.ProcessorCount) / 2)).ToString(System.Globalization.CultureInfo.InvariantCulture)) &&
               whAmdPsi.EnvironmentVariables["LARP_CLASSIFIER_UINT"] == "1" &&
               whAmdPsi.EnvironmentVariables["LARP_SHADOW_SPLIT_MATH"] == "1" &&
               whAmdPsi.EnvironmentVariables["LARP_SHADER_OPT"] == "15615",
-              "ConfigureWhiskeyHybrid AMD 8GB keeps HW RT enabled, fixes AMD tiled shadows, applies VRAM savers & avoids 6-core CPU starvation");
+              "ConfigureWhiskeyHybrid AMD 8GB keeps HW RT enabled, fixes AMD tiled shadows, applies VRAM savers & uses non-starving 6-core thread scaling");
         var whRtxPsi = new ProcessStartInfo(Path.Combine(whProbe, "whiskey-hybrid.exe")) { UseShellExecute = false };
         cfgWhiskey.Invoke(null, new object[] { whRtxPsi, new Map { { "gpu", new Map { { "name", "NVIDIA GeForce RTX 4070" }, { "vramMb", 12288 } } } }, whProfile });
         Check(whRtxPsi.EnvironmentVariables["LARP_THROTTLE_NV_COMPILER"] == "1" &&
@@ -595,33 +613,53 @@ class ProfileTests
               File.ReadAllText(whBindings).Contains("Enabled = 0"),
               "TrueKeys guard disables LARP_MNK and writes Enabled = 0 into bindings.ini");
 
-        var eqClancy = Graphics.ApplyPresetUniversal("equilibrio", "clancy", false);
-        var eqVodka = Graphics.ApplyPresetUniversal("equilibrio", "vodka-0-6-3", false);
-        Check(Json.Bool(Json.Opt(eqClancy, "ok"), false) && Json.Bool(Json.Opt(eqVodka, "ok"), false), "ApplyPresetUniversal equilibrio succeeds per-port");
+        var applyPresetHw = typeof(Graphics).GetMethod("ApplyPresetUniversalForHardware", flags);
+        var hw8Amd = new Map { { "gpu", new Map { { "name", "AMD Radeon RX 7600" }, { "vendor", "amd" }, { "vramMb", 8192 } } } };
+        var eqClancy = (Map)applyPresetHw.Invoke(null, new object[] { "equilibrio", "clancy", false, hw8Amd });
+        var eqVodka = (Map)applyPresetHw.Invoke(null, new object[] { "equilibrio", "vodka-0-6-3", false, hw8Amd });
+        Check(Json.Bool(Json.Opt(eqClancy, "ok"), false) && Json.Bool(Json.Opt(eqVodka, "ok"), false), "ApplyPresetUniversal equilibrio succeeds per-port on 8GB");
         string clancyEqText = File.ReadAllText(Path.Combine(Paths.Builds, "clancy", "data", "7952987A", "settings.ini"));
         string vodkaEqText = File.ReadAllText(Path.Combine(Paths.Builds, "vodka-0-6-3", "data", "7952987A", "settings.ini"));
-        Check(clancyEqText.Contains("people_texture_limit = ultra") &&
+        Check(clancyEqText.Contains("people_texture_limit = high") &&
+              clancyEqText.Contains("texture_detail = full") &&
               clancyEqText.Contains("decal_quality = ultra") &&
               clancyEqText.Contains("subsurface_scatter_quality = ultra") &&
-              clancyEqText.Contains("hair_gpu_memory_budget = high") &&
-              clancyEqText.Contains("rt_dynamic_shadows = on") &&
+              clancyEqText.Contains("hair_gpu_memory_budget = low") &&
+              clancyEqText.Contains("hair_simulation_quality = medium") &&
+              clancyEqText.Contains("rt_dynamic_shadows = off") &&
+              clancyEqText.Contains("rt_directional_shadows = low") &&
+              clancyEqText.Contains("reflection_quality = low") &&
+              clancyEqText.Contains("ssro_sample_count = 1") &&
               clancyEqText.Contains("dlss_rr = off") &&
               clancyEqText.Contains("water_reflection_res_x = 256") &&
               clancyEqText.Contains("water_reflection_ssr = off") &&
               clancyEqText.Contains("vrs_enabled = off") &&
               !clancyEqText.Contains("ped_max_texture_quality") &&
               !clancyEqText.Contains("draw_scale"),
-              "Clancy equilibrio keeps Ultra characters, high hair, optimized RT & zero VODKA-only keys");
-        Check(vodkaEqText.Contains("ped_max_texture_quality = ultra") &&
+              "Clancy equilibrio 8GB respects surgical VRAM cuts (hair/RT/reflections) while keeping full texture_detail & zero VODKA-only keys");
+        Check(vodkaEqText.Contains("ped_max_texture_quality = high") &&
+              vodkaEqText.Contains("texture_detail = full") &&
               vodkaEqText.Contains("decal_quality = ultra") &&
               vodkaEqText.Contains("subsurface_scatter_quality = ultra") &&
-              vodkaEqText.Contains("hair_gpu_memory_budget = high") &&
-              vodkaEqText.Contains("rt_dynamic_shadows = on") &&
+              vodkaEqText.Contains("hair_gpu_memory_budget = low") &&
+              vodkaEqText.Contains("hair_simulation_quality = medium") &&
+              vodkaEqText.Contains("rt_dynamic_shadows = off") &&
+              vodkaEqText.Contains("rt_directional_shadows = low") &&
+              vodkaEqText.Contains("reflection_quality = low") &&
+              vodkaEqText.Contains("ssro_sample_count = 1") &&
               vodkaEqText.Contains("water_reflection_res_x = 256") &&
               vodkaEqText.Contains("vrs_enabled = off") &&
               !vodkaEqText.Contains("people_texture_limit") &&
               !vodkaEqText.Contains("antilag2"),
-              "VODKA equilibrio keeps Ultra peds, high hair, optimized RT & zero Clancy-only keys");
+              "VODKA equilibrio 8GB respects surgical VRAM cuts while keeping full texture_detail & zero Clancy-only keys");
+        var hw12Rtx = new Map { { "gpu", new Map { { "name", "NVIDIA GeForce RTX 4070" }, { "vendor", "nvidia" }, { "vramMb", 12288 } } } };
+        applyPresetHw.Invoke(null, new object[] { "equilibrio", "vodka-0-6-3", false, hw12Rtx });
+        string vodkaEq12Text = File.ReadAllText(Path.Combine(Paths.Builds, "vodka-0-6-3", "data", "7952987A", "settings.ini"));
+        Check(vodkaEq12Text.Contains("upscaler = dlss") &&
+              vodkaEq12Text.Contains("ped_max_texture_quality = ultra") &&
+              vodkaEq12Text.Contains("hair_gpu_memory_budget = high") &&
+              vodkaEq12Text.Contains("rt_dynamic_shadows = on"),
+              "VODKA equilibrio 12GB RTX preserves DLSS, Ultra peds, high hair & RT dynamic shadows");
 
         // Regression test 8: MiniXS v2.2.1 detection, memory/6-core env vars & clean settings
         string mxProbe = Path.Combine(Paths.Cache, "minixs-probe");
@@ -664,17 +702,17 @@ class ProfileTests
         cfgVodka.Invoke(null, new object[] { rdnaPsi, new Map { { "gpu", new Map { { "name", "AMD Radeon RX 7600" }, { "vramMb", 8192 } } }, { "ram", new Map { { "totalMb", 32768 } } } }, rdnaProfile });
         Check(rdnaPsi.EnvironmentVariables["LARP_SHADER_REPLACE"] == Path.Combine(rdnaProbe, "shader-replace") &&
               rdnaPsi.EnvironmentVariables["LARP_VRS"] == "0" &&
-              rdnaPsi.EnvironmentVariables["LARP_THIN_PRIORITY"] == "normal" &&
-              rdnaPsi.EnvironmentVariables["LARP_THIN_EARLY_PRIORITY"] == "0" &&
-              rdnaPsi.EnvironmentVariables["LARP_DSTORAGE_WORKERS"] == "2" &&
-              rdnaPsi.EnvironmentVariables["LARP_TITLE_PRIORITY_MAX"] == "0" &&
+              rdnaPsi.EnvironmentVariables["LARP_THIN_PRIORITY"] == "above_normal" &&
+              rdnaPsi.EnvironmentVariables["LARP_THIN_EARLY_PRIORITY"] == "1" &&
+              rdnaPsi.EnvironmentVariables["LARP_DSTORAGE_WORKERS"] == Math.Min(4, Math.Max(2, Math.Max(4, Environment.ProcessorCount) / 3)).ToString(System.Globalization.CultureInfo.InvariantCulture) &&
+              rdnaPsi.EnvironmentVariables["LARP_TITLE_PRIORITY_MAX"] == "1" &&
               rdnaPsi.EnvironmentVariables["LARP_EVEN_PACING"] == "1" &&
               rdnaPsi.EnvironmentVariables["LARP_LAZY_PIPELINES"] == "1" &&
               rdnaPsi.EnvironmentVariables["LARP_RESIDENCY_ALIAS_POOL"] == "1" &&
               rdnaPsi.EnvironmentVariables["LARP_COMPACT_TEXTURES"] == "1" &&
               rdnaPsi.EnvironmentVariables["LARP_OPT_VIEW_MIRROR"] == "1" &&
               rdnaPsi.EnvironmentVariables["LARP_UPLOAD_HEAP_RETAIN"] == "1",
-              "ConfigureVodkaForProfile applies RDNA shader-replace, VRS=0, lazy pipelines, 8GB VRAM savers & 6-core pacing");
+              "ConfigureVodkaForProfile applies RDNA shader-replace, VRS=0, lazy pipelines, 8GB VRAM savers & non-starving 6-core thread scaling");
 
         // Regression test 10: Project Kovak (pw-project-kovak / kovak.exe) & universal <PREFIX>_GAME_DIR clap v4 runner support
         string kovakProfile = Path.Combine(Paths.Builds, "pw-project-kovak");
@@ -728,8 +766,10 @@ class ProfileTests
               "ConfigureVodkaForProfile emits KOVAK_* env vars (no LARP_* leak, no invalid KOVAK_UPSCALER_SCALE)");
         var eqKovak = Graphics.ApplyPresetUniversal("equilibrio", "pw-project-kovak", false);
         string kovakEqText = File.ReadAllText(Path.Combine(kovakProfile, "data", "7952987A", "settings.ini"));
+        int hostVramMb = Json.Int(Json.PathGetRaw(hw, "gpu.vramMb"), 8192);
+        string expectedPedTex = (hostVramMb == 0 || hostVramMb > 9500) ? "ped_max_texture_quality = ultra" : "ped_max_texture_quality = high";
         Check(Json.Bool(Json.Opt(eqKovak, "ok"), false) &&
-              kovakEqText.Contains("ped_max_texture_quality = ultra") &&
+              kovakEqText.Contains(expectedPedTex) &&
               !kovakEqText.Contains("people_texture_limit") &&
               !kovakEqText.Contains("vsync ="),
               "ApplyPresetUniversal writes clean VODKA-schema settings.ini for pw-project-kovak");
@@ -1423,6 +1463,111 @@ class ProfileTests
               Json.Int(Json.Opt(wsJson, "pending"), -1) == 250,
               "Optimizer.PipelineLine parses prepare-shaders PROGRESS and kelvaroq JSON progress lines");
 
-        Console.WriteLine("All HaruLauncher regression tests including external mod updates & VISE deployments passed");
+        // Regression test 19: Wave 1 launcher optimizations (Bogdy V2.7/Wave64/no-double-cut, Clancy RAM/no-mimalloc, Standby guard, Kelvaroq AMD & GitHub, dstorage lock)
+        var cfgBogdyEnv = typeof(Builds).GetMethod("ConfigureVictoryBogdyEnv", flags);
+        string vbV27Root = Path.Combine(Paths.Builds, "victory-bogdy-v27-test");
+        string vbV27Exe = Path.Combine(vbV27Root, "bin", "victory-amd.exe");
+        Touch(vbV27Exe);
+        File.WriteAllText(vbV27Exe, "BOGDY_GAME_DIR BOGDY_PIPELINE_PACK BOGDY_EMPTY_LIST_FAST BOGDY_AMD_KEPT_GHOSTS");
+        var vbRdna3Psi = new ProcessStartInfo(vbV27Exe) { UseShellExecute = false };
+        cfgBogdyEnv.Invoke(null, new object[] { vbRdna3Psi, new Map { { "gpu", new Map { { "name", "AMD Radeon RX 7600" }, { "vramMb", 8192 } } }, { "ram", new Map { { "totalMb", 32768 } } } }, vbV27Root, vbV27Exe, "BOGDY_", "" });
+        Check(vbRdna3Psi.EnvironmentVariables["BOGDY_HOST_MAX_WAVE"] == null &&
+              vbRdna3Psi.EnvironmentVariables["BOGDY_FSR_FG_PROXY"] == "0" &&
+              vbRdna3Psi.EnvironmentVariables["BOGDY_VRAM_TARGET_PCT"] == "90" &&
+              vbRdna3Psi.EnvironmentVariables["BOGDY_PIPELINE_PACK"] == "1" &&
+              vbRdna3Psi.EnvironmentVariables["BOGDY_EMPTY_LIST_FAST"] == "1" &&
+              vbRdna3Psi.EnvironmentVariables["BOGDY_HIRES_SLEEP"] == "1" &&
+              vbRdna3Psi.EnvironmentVariables["BOGDY_CONST_BARRIER_MERGE"] == "1" &&
+              vbRdna3Psi.EnvironmentVariables["BOGDY_ASYNC_SAVES"] == "1" &&
+              vbRdna3Psi.EnvironmentVariables["BOGDY_RETIRE_HOLD"] == "1" &&
+              vbRdna3Psi.EnvironmentVariables["BOGDY_IDLE_SCRATCH_FREE"] == "1" &&
+              vbRdna3Psi.EnvironmentVariables["BOGDY_EMPTY_HEAP_RELEASE_S"] == "10" &&
+              vbRdna3Psi.EnvironmentVariables["BOGDY_AMD_KEPT_GHOSTS"] == "1" &&
+              vbRdna3Psi.EnvironmentVariables["BOGDY_CARD_HEAP_AHEAD"] == "1",
+              "Victory Bogdy V2.7 on RX 7600 uses Wave64 (no Wave32), target_pct=90 without --card-budget, and enables V2.7 switches");
+
+        var vbNoDoubleCutPsi = new ProcessStartInfo(vbV27Exe) { UseShellExecute = false };
+        cfgBogdyEnv.Invoke(null, new object[] { vbNoDoubleCutPsi, new Map { { "gpu", new Map { { "name", "AMD Radeon RX 7600" }, { "vramMb", 8192 } } }, { "ram", new Map { { "totalMb", 32768 } } } }, vbV27Root, vbV27Exe, "BOGDY_", " --card-budget 7242 --stream-budget 2800" });
+        Check(vbNoDoubleCutPsi.EnvironmentVariables["BOGDY_VRAM_TARGET_PCT"] == null,
+              "Victory Bogdy removes BOGDY_VRAM_TARGET_PCT when --card-budget is present (no double VRAM cut)");
+
+        var vbRdna4Psi = new ProcessStartInfo(vbV27Exe) { UseShellExecute = false };
+        cfgBogdyEnv.Invoke(null, new object[] { vbRdna4Psi, new Map { { "gpu", new Map { { "name", "AMD Radeon RX 9070 XT" }, { "vramMb", 16384 } } }, { "ram", new Map { { "totalMb", 32768 } } } }, vbV27Root, vbV27Exe, "BOGDY_", "" });
+        Check(vbRdna4Psi.EnvironmentVariables["BOGDY_HOST_MAX_WAVE"] == "32" &&
+              vbRdna4Psi.EnvironmentVariables["BOGDY_FSR_FG_PROXY"] == "1" &&
+              vbRdna4Psi.EnvironmentVariables["BOGDY_FSR_FG_PROXY_HUDLESS"] == "1" &&
+              vbRdna4Psi.EnvironmentVariables["BOGDY_VRAM_TARGET_PCT"] == "88",
+              "Victory Bogdy V2.7 on RX 9070 XT (RDNA 4) enables Wave32 and FSR FG proxy");
+
+        var vbRtxPsi = new ProcessStartInfo(vbV27Exe) { UseShellExecute = false };
+        cfgBogdyEnv.Invoke(null, new object[] { vbRtxPsi, new Map { { "gpu", new Map { { "name", "NVIDIA GeForce RTX 4070" }, { "vramMb", 12288 } } }, { "ram", new Map { { "totalMb", 32768 } } } }, vbV27Root, vbV27Exe, "BOGDY_", "" });
+        Check(vbRtxPsi.EnvironmentVariables["BOGDY_HOST_MAX_WAVE"] == null &&
+              vbRtxPsi.EnvironmentVariables["BOGDY_PIPELINE_PACK"] == "1" &&
+              vbRtxPsi.EnvironmentVariables["BOGDY_AMD_KEPT_GHOSTS"] == null &&
+              vbRtxPsi.EnvironmentVariables["BOGDY_VRAM_TARGET_PCT"] == null,
+              "Victory Bogdy V2.7 on NVIDIA enables universal V2.7 flags without AMD-only overrides");
+
+        string vbLegacyExe = Path.Combine(Paths.Builds, "victory-bogdy-v25-test", "bin", "victory-amd.exe");
+        Touch(vbLegacyExe);
+        File.WriteAllText(vbLegacyExe, "BOGDY_GAME_DIR LEGACY_V25");
+        var vbLegacyPsi = new ProcessStartInfo(vbLegacyExe) { UseShellExecute = false };
+        cfgBogdyEnv.Invoke(null, new object[] { vbLegacyPsi, new Map { { "gpu", new Map { { "name", "AMD Radeon RX 7600" }, { "vramMb", 8192 } } }, { "ram", new Map { { "totalMb", 32768 } } } }, Path.Combine(Paths.Builds, "victory-bogdy-v25-test"), vbLegacyExe, "BOGDY_", "" });
+        Check(vbLegacyPsi.EnvironmentVariables["BOGDY_PIPELINE_PACK"] == null,
+              "Legacy Victory Bogdy binary without V2.7 markers does not receive V2.7 switches");
+
+        var cfgClancyEnv = typeof(Builds).GetMethod("ConfigureClancyEnv", flags);
+        var cl32Psi = new ProcessStartInfo(Path.Combine(Paths.Builds, "clancy", "bin", "clancy.exe")) { UseShellExecute = false };
+        cfgClancyEnv.Invoke(null, new object[] { cl32Psi, new Map { { "gpu", new Map { { "name", "AMD Radeon RX 7600" }, { "vramMb", 8192 } } }, { "ram", new Map { { "totalMb", 32768 } } } }, 12 });
+        Check(cl32Psi.EnvironmentVariables["CLANCY_ALLOCATOR"] == null &&
+              cl32Psi.EnvironmentVariables["CLANCY_MIMALLOC_PURGE_DELAY"] == null &&
+              cl32Psi.EnvironmentVariables["CLANCY_TEXHEAP_MB"] == null &&
+              cl32Psi.EnvironmentVariables["CLANCY_TEXHEAP_SIZED"] == "1" &&
+              cl32Psi.EnvironmentVariables["CLANCY_DSTORAGE_WORKERS"] == "4" &&
+              cl32Psi.EnvironmentVariables["CLANCY_KEEP_DRAWN_PIPELINES"] == "1" &&
+              cl32Psi.EnvironmentVariables["CLANCY_KEEP_GRAPHICS_PIPELINES"] == null &&
+              cl32Psi.EnvironmentVariables["CLANCY_DRAWN_CAP"] == null,
+              "Clancy 8GB GPU + 32GB RAM removes mimalloc/TEXHEAP_MB=16, uses 4 dstorage workers & keeps drawn pipelines in RAM");
+        var cl16Psi = new ProcessStartInfo(Path.Combine(Paths.Builds, "clancy", "bin", "clancy.exe")) { UseShellExecute = false };
+        cfgClancyEnv.Invoke(null, new object[] { cl16Psi, new Map { { "gpu", new Map { { "name", "AMD Radeon RX 7600" }, { "vramMb", 8192 } } }, { "ram", new Map { { "totalMb", 16384 } } } }, 12 });
+        Check(cl16Psi.EnvironmentVariables["CLANCY_KEEP_DRAWN_PIPELINES"] == "0" &&
+              cl16Psi.EnvironmentVariables["CLANCY_KEEP_GRAPHICS_PIPELINES"] == "0" &&
+              cl16Psi.EnvironmentVariables["CLANCY_DRAWN_CAP"] == "4000",
+              "Clancy 16GB RAM caps drawn pipelines to protect commit");
+
+        var shouldFlushStandby = typeof(Optimizer).GetMethod("ShouldFlushStandbyAndFileCache", flags);
+        Check(!(bool)shouldFlushStandby.Invoke(null, new object[] { false, true, 32768L, 4096L, 86 }) &&
+              !(bool)shouldFlushStandby.Invoke(null, new object[] { true, true, 32768L, 8192L, 75 }) &&
+              (bool)shouldFlushStandby.Invoke(null, new object[] { false, true, 16384L, 1024L, 94 }) &&
+              (bool)shouldFlushStandby.Invoke(null, new object[] { true, false, 32768L, 12000L, 60 }),
+              "ShouldFlushStandbyAndFileCache protects DirectStorage file cache during gameplay on 32GB while allowing pre-launch & emergency 16GB flushes");
+
+        Check(Kelvaroq.SiteUrl == "https://github.com/fablinoo/kelvaroq" &&
+              Kelvaroq.DownloadUrl == "https://github.com/fablinoo/kelvaroq/releases" &&
+              Kelvaroq.GitUrl == "https://github.com/fablinoo/kelvaroq",
+              "Kelvaroq URLs point to official GitHub repository instead of retired domain");
+        var cfgKelEnv = typeof(Builds).GetMethod("ConfigureKelvaroqEngineEnv", flags);
+        var kelAmdPsi = new ProcessStartInfo(Path.Combine(Paths.Cache, "kelvaroq-engine.exe")) { UseShellExecute = false };
+        cfgKelEnv.Invoke(null, new object[] { kelAmdPsi, new Map { { "gpu", new Map { { "name", "AMD Radeon RX 7600" }, { "vramMb", 8192 } } } }, "kelvaroq", Path.Combine(Paths.Builds, "kelvaroq"), Paths.Cache, Paths.Cache });
+        var kelNvPsi = new ProcessStartInfo(Path.Combine(Paths.Cache, "kelvaroq-engine.exe")) { UseShellExecute = false };
+        cfgKelEnv.Invoke(null, new object[] { kelNvPsi, new Map { { "gpu", new Map { { "name", "NVIDIA GeForce RTX 4070" }, { "vramMb", 12288 } } } }, "kelvaroq", Path.Combine(Paths.Builds, "kelvaroq"), Paths.Cache, Paths.Cache });
+        Check(kelAmdPsi.EnvironmentVariables["KELVAROQ_INDIRECT_GUARD"] == "0" &&
+              kelNvPsi.EnvironmentVariables["KELVAROQ_INDIRECT_GUARD"] == null,
+              "ConfigureKelvaroqEngineEnv disables KELVAROQ_INDIRECT_GUARD on AMD without touching NVIDIA");
+
+        var checkDsLock = typeof(Builds).GetMethod("CheckDstorageCacheUnlocked", flags);
+        string dsTestCache = Path.Combine(Paths.Cache, "ds-lock-test");
+        string dsIndex = Path.Combine(dsTestCache, "dstorage", "index.bin");
+        Touch(dsIndex);
+        File.WriteAllBytes(dsIndex, new byte[64]);
+        checkDsLock.Invoke(null, new object[] { dsTestCache });
+        bool dsLockCaught = false;
+        using (FileStream holdLock = new FileStream(dsIndex, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            try { checkDsLock.Invoke(null, new object[] { dsTestCache }); }
+            catch (TargetInvocationException ex) { dsLockCaught = ex.InnerException is IOException; }
+        }
+        Check(dsLockCaught, "CheckDstorageCacheUnlocked detects locked dstorage/index.bin before launch");
+
+        Console.WriteLine("All HaruLauncher regression tests including external mod updates, VISE deployments & Wave 1 optimizations passed");
     }
 }

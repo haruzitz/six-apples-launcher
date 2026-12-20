@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
@@ -338,56 +339,118 @@ namespace HaruLauncher
 
     public static class Program
     {
+        private const string SingleInstanceMutexName = "Local\\SixApplesLauncher_SingleInstance";
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr FindWindow(string lpClassName, string lpWindowName);
+
+        [DllImport("user32.dll")]
+        private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+        private static void FocusExistingLauncherWindow()
+        {
+            try
+            {
+                IntPtr hwnd = FindWindow(null, "SIX APPLES");
+                if (hwnd != IntPtr.Zero)
+                {
+                    ShowWindow(hwnd, 9);
+                    SetForegroundWindow(hwnd);
+                }
+            }
+            catch { }
+        }
+
         [STAThread]
         public static void Main(string[] args)
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
-            Paths.EnsureAll();
-            Workspace.EnsureLayout();
-            Workspace.CleanRetiredOverlay();
-            Builds.CleanupTrashAsync();
-            Migration.WriteFolderMapDoc();
-            Log.Write("app", "SIX APPLES iniciado em " + Paths.Root);
-
             int port = 0;
             bool headless = false;
-            foreach (string arg in args)
+            if (args != null)
             {
-                if (arg.StartsWith("--port=", StringComparison.OrdinalIgnoreCase))
+                foreach (string arg in args)
                 {
-                    int parsed;
-                    if (int.TryParse(arg.Substring(7), out parsed)) port = parsed;
+                    if (arg.StartsWith("--port=", StringComparison.OrdinalIgnoreCase))
+                    {
+                        int parsed;
+                        if (int.TryParse(arg.Substring(7), out parsed)) port = parsed;
+                    }
+                    else if (arg.Equals("--headless", StringComparison.OrdinalIgnoreCase))
+                    {
+                        headless = true;
+                    }
                 }
-                else if (arg.Equals("--headless", StringComparison.OrdinalIgnoreCase))
+            }
+
+            System.Threading.Mutex singleInstanceMutex = null;
+            bool ownsMutex = false;
+            if (!headless && !Kelvaroq.IsIsolatedTestRoot())
+            {
+                bool createdNew;
+                singleInstanceMutex = new System.Threading.Mutex(true, SingleInstanceMutexName, out createdNew);
+                if (!createdNew)
                 {
-                    headless = true;
+                    try { singleInstanceMutex.Close(); } catch { }
+                    FocusExistingLauncherWindow();
+                    MessageBox.Show(
+                        Convert.ToString(Config.Get("ui.language", "pt")) == "en"
+                            ? "Six Apples Launcher is already running. Use the existing window to avoid cache/save conflicts."
+                            : "O Six Apples Launcher já está aberto. Use a janela existente para evitar conflito de cache/saves.",
+                        "SIX APPLES", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
                 }
+                ownsMutex = true;
             }
 
             try
             {
-                Server.Start(port);
-                LiveSync.Start();
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show((Convert.ToString(Config.Get("ui.language","en"))=="en" ? "Could not start the local launcher server.\n" : "Falha ao iniciar o servidor local do launcher.\n") + ex.Message,
-                                "SIX APPLES", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                return;
-            }
+                Paths.EnsureAll();
+                Workspace.EnsureLayout();
+                Workspace.CleanRetiredOverlay();
+                Builds.CleanupTrashAsync();
+                Migration.WriteFolderMapDoc();
+                Log.Write("app", "SIX APPLES iniciado em " + Paths.Root);
 
-            StartUpdateWatcher();
+                try
+                {
+                    Server.Start(port);
+                    LiveSync.Start();
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show((Convert.ToString(Config.Get("ui.language","en"))=="en" ? "Could not start the local launcher server.\n" : "Falha ao iniciar o servidor local do launcher.\n") + ex.Message,
+                                    "SIX APPLES", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return;
+                }
 
-            if (headless)
-            {
-                // Modo sem janela: apenas a API local (usado em preview e diagnostico).
-                while (true) System.Threading.Thread.Sleep(1000);
+                StartUpdateWatcher();
+
+                if (headless)
+                {
+                    // Modo sem janela: apenas a API local (usado em preview e diagnostico).
+                    while (true) System.Threading.Thread.Sleep(1000);
+                }
+                Application.Run(new LauncherForm(Server.Port));
+                Optimizer.StopWarmup();
+                Log.Write("app", "SIX APPLES encerrado");
             }
-            Application.Run(new LauncherForm(Server.Port));
-            Optimizer.StopWarmup();
-            Log.Write("app", "SIX APPLES encerrado");
+            finally
+            {
+                if (singleInstanceMutex != null)
+                {
+                    if (ownsMutex)
+                    {
+                        try { singleInstanceMutex.ReleaseMutex(); } catch { }
+                    }
+                    try { singleInstanceMutex.Close(); } catch { }
+                }
+            }
         }
 
         /// <summary>Verifica atualizacoes das builds periodicamente, sem travar a interface.</summary>
