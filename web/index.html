@@ -82,23 +82,12 @@
         <span><strong>Discord</strong></span>
       </a>
 
-      <div class="lang-picker-wrap">
-        <button type="button" class="top-pill lang-pill" id="btnLangToggle" title="Alternar idioma / Switch language" aria-haspopup="menu" aria-expanded="false">
-          <svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
-          </svg>
-          <b id="langPillCode">PT</b>
-        </button>
-        <div id="langMenu" class="lang-menu" role="menu" hidden>
-          <button type="button" class="lang-menu-item" role="menuitem" data-lang="pt-BR"><b>PT</b> Português (BR)</button>
-          <button type="button" class="lang-menu-item" role="menuitem" data-lang="en"><b>EN</b> English</button>
-          <button type="button" class="lang-menu-item" role="menuitem" data-lang="es"><b>ES</b> Español</button>
-          <button type="button" class="lang-menu-item" role="menuitem" data-lang="fr"><b>FR</b> Français</button>
-          <button type="button" class="lang-menu-item" role="menuitem" data-lang="de"><b>DE</b> Deutsch</button>
-          <button type="button" class="lang-menu-item" role="menuitem" data-lang="it"><b>IT</b> Italiano</button>
-          <button type="button" class="lang-menu-item" role="menuitem" data-lang="ru"><b>RU</b> Русский</button>
-        </div>
-      </div>
+      <button type="button" class="top-pill lang-pill" id="btnLangToggle" title="Alternar idioma / Switch language" aria-haspopup="menu" aria-expanded="false">
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+        </svg>
+        <b id="langPillCode">PT</b>
+      </button>
 
       <button class="outline-btn small" id="btnOpenMigrateTop" type="button" title="Trazer saves e shaders compilados de outro launcher ou port (ex.: Launcher do Rafa, VODKA)">⇄ Migrar</button>
       <button class="ghost-btn small" id="btnOpenFolder" title="Abrir pasta do launcher">Pasta</button>
@@ -120,6 +109,11 @@
           <option value="de">Deutsch</option>
           <option value="it">Italiano</option>
           <option value="ru">Русский</option>
+          <option value="zh-CN">中文 (简体)</option>
+          <option value="ja">日本語</option>
+          <option value="ko">한국어</option>
+          <option value="pl">Polski</option>
+          <option value="tr">Türkçe</option>
         </select></label>
         <div class="prefs-update-box" id="prefsUpdateBox">
           <div>
@@ -878,6 +872,20 @@
   <div id="gameMatches"></div><p id="gameMessage" role="status"></p>
   <div><button class="primary-btn small" id="gameSave">Confirmar pasta</button><button class="ghost-btn small" id="gameSkip">Agora não</button></div>
 </dialog>
+<div id="langMenu" class="lang-menu" role="menu" hidden>
+  <button type="button" class="lang-menu-item" role="menuitem" data-lang="pt-BR"><b>PT</b> Português (BR)</button>
+  <button type="button" class="lang-menu-item" role="menuitem" data-lang="en"><b>EN</b> English</button>
+  <button type="button" class="lang-menu-item" role="menuitem" data-lang="es"><b>ES</b> Español</button>
+  <button type="button" class="lang-menu-item" role="menuitem" data-lang="fr"><b>FR</b> Français</button>
+  <button type="button" class="lang-menu-item" role="menuitem" data-lang="de"><b>DE</b> Deutsch</button>
+  <button type="button" class="lang-menu-item" role="menuitem" data-lang="it"><b>IT</b> Italiano</button>
+  <button type="button" class="lang-menu-item" role="menuitem" data-lang="ru"><b>RU</b> Русский</button>
+  <button type="button" class="lang-menu-item" role="menuitem" data-lang="zh-CN"><b>ZH</b> 中文 (简体)</button>
+  <button type="button" class="lang-menu-item" role="menuitem" data-lang="ja"><b>JA</b> 日本語</button>
+  <button type="button" class="lang-menu-item" role="menuitem" data-lang="ko"><b>KO</b> 한국어</button>
+  <button type="button" class="lang-menu-item" role="menuitem" data-lang="pl"><b>PL</b> Polski</button>
+  <button type="button" class="lang-menu-item" role="menuitem" data-lang="tr"><b>TR</b> Türkçe</button>
+</div>
 <script src="pt.js"></script><script src="language.js"></script>
 <script src="appearance.js"></script><script src="ports.js"></script><script src="app.js"></script>
 <script src="keys.js"></script><script src="essentials.js"></script><script src="setup.js"></script><script src="start.js"></script>

@@ -235,12 +235,17 @@ function sixModsLangPrefix() {
   if (l.startsWith('de')) return '/de';
   if (l.startsWith('it')) return '/it';
   if (l.startsWith('ru')) return '/ru';
+  if (l.startsWith('zh')) return '/zh';
+  if (l.startsWith('ja')) return '/ja';
+  if (l.startsWith('ko')) return '/ko';
+  if (l.startsWith('pl')) return '/pl';
+  if (l.startsWith('tr')) return '/tr';
   return '/en';
 }
 
 function localizeSixModsUrl(url) {
   const u = String(url || '').trim();
-  const m = u.match(/^https?:\/\/(?:www\.)?gta6-mods\.fr\/(?:(?:pt|en|es|fr|de|it|ru)\/)?(.*)$/i);
+  const m = u.match(/^https?:\/\/(?:www\.)?gta6-mods\.fr\/(?:(?:pt|en|es|fr|de|it|ru|zh|ja|ko|pl|tr)\/)?(.*)$/i);
   if (!m) return u;
   const tail = m[1].replace(/^\/+/, '');
   return 'https://gta6-mods.fr' + sixModsLangPrefix() + '/' + tail;
@@ -250,7 +255,10 @@ function syncLanguagePill() {
   const picker = document.getElementById('launcherLanguage');
   const code = document.getElementById('langPillCode');
   if (!picker || !code) return;
-  const map = { 'pt-BR': 'PT', en: 'EN', es: 'ES', fr: 'FR', de: 'DE', it: 'IT', ru: 'RU' };
+  const map = {
+    'pt-BR': 'PT', en: 'EN', es: 'ES', fr: 'FR', de: 'DE', it: 'IT',
+    ru: 'RU', 'zh-CN': 'ZH', ja: 'JA', ko: 'KO', pl: 'PL', tr: 'TR'
+  };
   code.textContent = map[picker.value] || String(picker.value || 'EN').slice(0, 2).toUpperCase();
   document.querySelectorAll('#langMenu .lang-menu-item').forEach(btn => {
     btn.classList.toggle('active', btn.getAttribute('data-lang') === picker.value);
@@ -262,6 +270,11 @@ function syncLanguagePill() {
   const menu = document.getElementById('langMenu');
   const picker = document.getElementById('launcherLanguage');
   if (!toggle || !menu || !picker) return;
+  const positionMenu = () => {
+    const rect = toggle.getBoundingClientRect();
+    menu.style.top = Math.round(rect.bottom + 8) + 'px';
+    menu.style.right = Math.max(12, Math.round(window.innerWidth - rect.right)) + 'px';
+  };
   const closeMenu = () => {
     menu.hidden = true;
     toggle.setAttribute('aria-expanded', 'false');
@@ -269,6 +282,10 @@ function syncLanguagePill() {
   toggle.onclick = (e) => {
     e.stopPropagation();
     const opening = menu.hidden;
+    if (opening) {
+      positionMenu();
+      syncLanguagePill();
+    }
     menu.hidden = !opening;
     toggle.setAttribute('aria-expanded', opening ? 'true' : 'false');
   };
@@ -283,11 +300,12 @@ function syncLanguagePill() {
     };
   });
   document.addEventListener('click', (e) => {
-    if (!menu.hidden && !e.target.closest('.lang-picker-wrap')) closeMenu();
+    if (!menu.hidden && !e.target.closest('#langMenu') && !e.target.closest('#btnLangToggle')) closeMenu();
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !menu.hidden) closeMenu();
   });
+  window.addEventListener('resize', () => { if (!menu.hidden) positionMenu(); });
 })();
 window.addEventListener('language-ready', () => {
   syncLanguagePill();

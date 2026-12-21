@@ -665,6 +665,11 @@ namespace HaruLauncher
             if (l.StartsWith("de")) return "de";
             if (l.StartsWith("it")) return "it";
             if (l.StartsWith("ru")) return "ru";
+            if (l.StartsWith("zh")) return "zh-CN";
+            if (l.StartsWith("ja")) return "ja";
+            if (l.StartsWith("ko")) return "ko";
+            if (l.StartsWith("pl")) return "pl";
+            if (l.StartsWith("tr")) return "tr";
             return "en";
         }
 

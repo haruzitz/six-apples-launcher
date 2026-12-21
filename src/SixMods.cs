@@ -234,6 +234,11 @@ namespace HaruLauncher
             if (l.StartsWith("de")) return "/de";
             if (l.StartsWith("it")) return "/it";
             if (l.StartsWith("ru")) return "/ru";
+            if (l.StartsWith("zh")) return "/zh";
+            if (l.StartsWith("ja")) return "/ja";
+            if (l.StartsWith("ko")) return "/ko";
+            if (l.StartsWith("pl")) return "/pl";
+            if (l.StartsWith("tr")) return "/tr";
             return "/en";
         }
 
@@ -243,7 +248,7 @@ namespace HaruLauncher
             string u = (url ?? "").Trim();
             if (u.Length > 0)
             {
-                Match m = Regex.Match(u, @"^https?://(?:www\.)?gta6-mods\.fr/(?:(?:pt|en|es|fr|de|it|ru)/)?(.*)$", RegexOptions.IgnoreCase);
+                Match m = Regex.Match(u, @"^https?://(?:www\.)?gta6-mods\.fr/(?:(?:pt|en|es|fr|de|it|ru|zh|ja|ko|pl|tr)/)?(.*)$", RegexOptions.IgnoreCase);
                 if (m.Success)
                 {
                     string tail = m.Groups[1].Value.TrimStart('/');

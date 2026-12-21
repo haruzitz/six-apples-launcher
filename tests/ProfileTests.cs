@@ -1299,6 +1299,12 @@ class ProfileTests
         Config.Set("ui.language", "en");
         Check(SixMods.NormalizeSiteUrl("https://gta6-mods.fr/dexter-mod/", "dexter-mod") == "https://gta6-mods.fr/en/dexter-mod/",
               "SixMods.NormalizeSiteUrl adds /en/ prefix for English launcher language");
+        Config.Set("ui.language", "zh-CN");
+        Check(SixMods.NormalizeSiteUrl("https://gta6-mods.fr/pt/dexter-mod/", "dexter-mod") == "https://gta6-mods.fr/zh/dexter-mod/",
+              "SixMods.NormalizeSiteUrl uses /zh/ prefix for Chinese launcher language");
+        Config.Set("ui.language", "ja");
+        Check(SixMods.NormalizeSiteUrl("https://gta6-mods.fr/es/dexter-mod/", "dexter-mod") == "https://gta6-mods.fr/ja/dexter-mod/",
+              "SixMods.NormalizeSiteUrl uses /ja/ prefix for Japanese launcher language");
         Config.Set("ui.language", origLang);
         var pwLabMethod = typeof(Mods).GetMethod("FromLab", BindingFlags.Static | BindingFlags.NonPublic);
         var pwEntry = (Map)pwLabMethod.Invoke(null, new object[] { new Map { { "id", "my-cool-mod" }, { "name", "My Cool Mod" }, { "repo", "a/b" } } });
