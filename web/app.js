@@ -497,9 +497,10 @@ function loadView(view) {
   if (view === 'builds') loadBenchmark();
   if (view === 'builds' && (!state.builds.length || Date.now() - state.buildsLoadedAt > 5 * 60 * 1000)) loadBuilds();
   if (view === 'mods') { if (state.mods.length) renderMods(); else checkModNews(); loadLocalMods(); }
-  if (view === 'installed-mods') { loadLocalMods(); loadSixModsAppInfo(); }
+  if (view === 'installed-mods') { loadLocalMods(); loadSixModsAppInfo(); if (typeof window.refreshTrainerSummary === 'function') window.refreshTrainerSummary(); }
   if (view === 'saves') loadSaves();
   if (view === 'achievements') loadAchievements(true);
+  if (view === 'trainer' && typeof window.loadTrainer === 'function') window.loadTrainer();
   if (view === 'graphics') { loadGraphicsOverview(); refreshProfiles(); }
   if (view === 'optimizer') loadOptimizerPage();
   if (view === 'game') refreshProfiles();

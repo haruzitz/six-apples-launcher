@@ -141,6 +141,7 @@
     <button class="tab" data-view="installed-mods"><span>Meus Mods</span> <b id="installedModCount" aria-live="polite" hidden></b></button>
     <button class="tab" data-view="saves"><span>Saves</span></button>
     <button class="tab" data-view="achievements"><span>Conquistas</span></button>
+    <button class="tab" data-view="trainer"><span>Trainer</span> <b id="trainerTabBadge" aria-live="polite" hidden></b></button>
     <button class="tab" data-view="keys"><span>Teclas</span></button>
     <button class="tab" data-view="graphics"><span>Gráficos</span></button>
     <button class="tab" data-view="optimizer"><span>Otimizar</span></button>
@@ -356,6 +357,7 @@
     <!-- ---------- MEUS MODS (INSTALADOS) ---------- -->
     <section class="view" id="view-installed-mods">
       <div id="nativeMod" class="panel" hidden></div>
+      <section id="trainerInstalledCard" class="panel trainer-installed-card"></section>
 
       <section class="panel installed-mods-panel">
         <div class="view-head" style="margin-bottom:14px">
@@ -452,6 +454,7 @@
 
     <!-- ---------- CONTROLES ---------- -->
     <section class="view" id="view-keys"><div id="tk"></div></section>
+    <section class="view" id="view-trainer"><div class="panel" id="trainerDesk"></div></section>
 
     <!-- ---------- ONLINE ---------- -->
     <section class="view" id="view-online"><div class="panel" id="onlineDesk"></div></section>
@@ -888,6 +891,6 @@
 </div>
 <script src="pt.js"></script><script src="language.js"></script>
 <script src="appearance.js"></script><script src="ports.js"></script><script src="app.js"></script>
-<script src="keys.js"></script><script src="essentials.js"></script><script src="setup.js"></script><script src="start.js"></script>
+<script src="keys.js"></script><script src="essentials.js"></script><script src="trainer.js"></script><script src="setup.js"></script><script src="start.js"></script>
 </body>
 </html>

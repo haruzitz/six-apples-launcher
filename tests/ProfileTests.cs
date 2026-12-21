@@ -1586,6 +1586,79 @@ class ProfileTests
         }
         Check(dsLockCaught, "CheckDstorageCacheUnlocked detects locked dstorage/index.bin before launch");
 
-        Console.WriteLine("All HaruLauncher regression tests including external mod updates, VISE deployments & Wave 1 optimizations passed");
+        // Six Apples Trainer integration tests
+        TrainerIntegrationTests();
+
+        Console.WriteLine("All HaruLauncher regression tests including external mod updates, VISE deployments, Six Apples Trainer & Wave 1 optimizations passed");
+    }
+
+    static void TrainerIntegrationTests()
+    {
+        // Build a minimal trainer fixture directory
+        string trFix = Path.Combine(Paths.Cache, "trainer-fixture");
+        string trEntry = Path.Combine(trFix, "scripts", "six_apples_trainer.luau");
+        Touch(trEntry);
+        File.WriteAllText(trEntry, "-- Six Apples Trainer fixture v1.0.0\n");
+        File.WriteAllText(Path.Combine(trFix, "manifest.json"), "{\"version\":\"1.0.0\",\"channel\":\"stable\"}");
+
+        var installRes = Trainer.InstallOrRepair(trFix, false);
+        Check((bool)installRes["ok"] && Trainer.Installed, "Trainer installs cleanly from package directory");
+
+        // Sync to a simulated VISE build (idempotent across repeated sync)
+        string simBin = Path.Combine(Paths.Builds, "sim-vise-trainer", "bin");
+        Touch(Path.Combine(simBin, "vise_core.dll"));
+        Touch(Path.Combine(simBin, "plugins", "vise-luau.asi"));
+        File.WriteAllText(Path.Combine(simBin, "vise.ini"), "[vise]\nenable_overlay = true\n");
+        Check(Trainer.SyncSingleBuild("sim-vise-trainer", simBin), "Trainer syncs to simulated VISE build");
+        Check(Trainer.SyncSingleBuild("sim-vise-trainer", simBin), "Trainer repeat sync is idempotent");
+        Check(File.Exists(Path.Combine(simBin, "scripts", "six_apples_trainer.luau")), "Trainer entry deployed");
+        Check(File.Exists(Path.Combine(simBin, "scripts", ".data", Trainer.BridgeFileName)), "Trainer bridge config written");
+
+        // Toggle per build disables deployed files while preserving package & settings
+        Trainer.SetEnabled(false, "sim-vise-trainer", "default");
+        Check(!Trainer.SyncSingleBuild("sim-vise-trainer", simBin), "Trainer disabled for specific build");
+        Check(!File.Exists(Path.Combine(simBin, "scripts", "six_apples_trainer.luau")), "Trainer files removed cleanly when disabled");
+        Trainer.SetEnabled(true, "sim-vise-trainer", "default");
+
+        // Conflict diagnostics detect reserved keys (F7/F10/F4/Insert)
+        Trainer.SaveSettings(new Map { { "hotkey", "F10" }, { "language", "pt-BR" }, { "adultOptIn", false }, { "adultConsentConfirmed", false } });
+        var diag = Trainer.Diagnose("sim-vise-trainer");
+        var conflicts = diag["hotkeyConflicts"] as Map[];
+        Check(conflicts != null && conflicts.Length == 1, "Trainer diagnoses F10 hotkey conflict");
+        Trainer.SaveSettings(new Map { { "hotkey", "F6" } });
+
+        // Signed RSA + SHA-256 package verification & rejection tests
+        string testZip = Path.Combine(Paths.Cache, "trainer-signed.zip");
+        if (File.Exists(testZip)) File.Delete(testZip);
+        string zipRoot = Path.Combine(Paths.Cache, "trainer-signed-src");
+        if (Directory.Exists(zipRoot)) Directory.Delete(zipRoot, true);
+        Touch(Path.Combine(zipRoot, "scripts", "six_apples_trainer.luau"));
+        File.WriteAllText(Path.Combine(zipRoot, "scripts", "six_apples_trainer.luau"), "-- v1.0.1 signed\n");
+        System.IO.Compression.ZipFile.CreateFromDirectory(zipRoot, testZip);
+        string expectedHash;
+        using (var sha = System.Security.Cryptography.SHA256.Create())
+        {
+            expectedHash = BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(Path.Combine(zipRoot, "scripts", "six_apples_trainer.luau")))).Replace("-", "").ToUpperInvariant();
+        }
+        string manifestJson = "{\"version\":\"1.0.1\",\"channel\":\"stable\",\"files\":{\"scripts/six_apples_trainer.luau\":\"" + expectedHash + "\"}}";
+
+        using (var rsa = new System.Security.Cryptography.RSACryptoServiceProvider(2048))
+        {
+            string pubXml = rsa.ToXmlString(false);
+            byte[] sigBytes = rsa.SignData(System.Text.Encoding.UTF8.GetBytes(manifestJson), System.Security.Cryptography.CryptoConfig.MapNameToOID("SHA256"));
+            string sigB64 = Convert.ToBase64String(sigBytes);
+            string goodOrigin = "https://github.com/haruzitz/six-apples-launcher/releases/download/v1.0.1/pkg.zip";
+
+            Check((string)Trainer.ApplySignedPackage("https://evil.example/x.zip", testZip, manifestJson, sigB64, pubXml, false)["reason"] == "unapproved_origin", "Rejects unapproved origin");
+            Check((string)Trainer.ApplySignedPackage(goodOrigin, testZip, manifestJson, Convert.ToBase64String(new byte[32]), pubXml, false)["reason"] == "invalid_signature", "Rejects invalid RSA signature");
+            Check((bool)Trainer.ApplySignedPackage(goodOrigin, testZip, manifestJson, sigB64, pubXml, true)["rolledBack"], "Mid-swap failure rolls back safely");
+            Check((bool)Trainer.ApplySignedPackage(goodOrigin, testZip, manifestJson, sigB64, pubXml, false)["ok"], "Valid signed update applies");
+            Check((bool)Trainer.Rollback()["ok"], "Rollback restores previous trainer version");
+        }
+
+        // Uninstall preserving profiles keeps settings.json intact
+        var unRes = Trainer.Uninstall(true);
+        Check((bool)unRes["ok"] && !Trainer.Installed && File.Exists(Trainer.SettingsPath), "Uninstall preserves trainer user settings/profiles");
+        Console.WriteLine("Six Apples Trainer integration: install, idempotent sync, per-build toggle, F10 conflict scan, RSA+SHA256 update, rollback, uninstall-preserve-profiles passed");
     }
 }

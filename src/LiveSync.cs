@@ -1379,6 +1379,8 @@ namespace HaruLauncher
             if (!deferred) _pendingModSync = false;
             try { Achievements.SyncAllBuilds(); Achievements.ReconcileProgress(); }
             catch (Exception achEx) { Log.Write("livesync.achievements", achEx.Message); }
+            try { Trainer.SyncAllBuilds(); }
+            catch (Exception trEx) { Log.Write("livesync.trainer", trEx.Message); }
             summary["syncedPorts"] = syncedPorts;
             summary["deferred"] = deferred;
             if (trigger != "startup" && trigger != "poll")
@@ -1560,6 +1562,28 @@ namespace HaruLauncher
                 if (desiredPlugins.ContainsKey("ExtendedShops.asi") && File.Exists(extIni))
                 {
                     extendedShopsTextFiles.Add(extIni);
+                }
+
+                if (desiredPlugins.ContainsKey("LeonidaSub.asi"))
+                {
+                    string lsubToml = Path.Combine(tRoot, "packs", "leonidasub", "LeonidaSub.toml");
+                    if (File.Exists(lsubToml))
+                    {
+                        additiveFiles[Path.Combine(pluginsDest, "LeonidaSub.toml")] = lsubToml;
+                    }
+                }
+
+                if (desiredPlugins.ContainsKey("radio-subtitles.asi"))
+                {
+                    string rsubTsv = Path.Combine(tRoot, "packs", "radio-subtitles", "radio-subtitles.tsv");
+                    if (File.Exists(rsubTsv) && desiredPlugins.ContainsKey("self-radio/radio-subtitles.tsv"))
+                        desiredPlugins["self-radio/radio-subtitles.tsv"] = rsubTsv;
+                    string polTsv = Path.Combine(tRoot, "packs", "radio-subtitles", "police-replies.tsv");
+                    if (File.Exists(polTsv) && desiredPlugins.ContainsKey("self-radio/police-replies.tsv"))
+                        desiredPlugins["self-radio/police-replies.tsv"] = polTsv;
+                    string rsubCfg = Path.Combine(tRoot, "packs", "radio-subtitles", "config.ini");
+                    if (File.Exists(rsubCfg))
+                        additiveFiles[Path.Combine(pluginsDest, "self-radio", "config.ini")] = rsubCfg;
                 }
 
                 if (desired.ContainsKey("MenyooDX12.dll"))

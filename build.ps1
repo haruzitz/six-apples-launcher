@@ -22,6 +22,7 @@ $sources = @(
   "$src\Migration.cs",
   "$src\LocalMods.cs",
   "$src\Achievements.cs",
+  "$src\Trainer.cs",
   "$src\Kelvaroq.cs",
   "$src\Builds.cs",
   "$src\Benchmark.cs",

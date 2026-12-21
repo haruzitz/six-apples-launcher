@@ -36,6 +36,11 @@
 /saves/*
 !/saves/presets/
 !/saves/presets/*.zip
+!/tools/
+/tools/*
+!/tools/six-apples-trainer/
+/tools/six-apples-trainer/*
+!/tools/six-apples-trainer/six-apples-trainer-v1.0.0.zip
 !/tests/
 !/tests/**
 !/.portwatch

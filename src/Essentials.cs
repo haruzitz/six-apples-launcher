@@ -293,7 +293,8 @@ public static class Essentials {
             string pDir=VisePluginDir(bin);
             bool hasGtm=File.Exists(Path.Combine(bin,"mods","GTM_Host.dll"));
             bool hasMenyoo=File.Exists(Path.Combine(bin,"mods","MenyooDX12.dll"));
-            bool needLuauOverlay=File.Exists(Path.Combine(bin,"scripts","vi_emotes.luau"));
+            bool needLuauOverlay=File.Exists(Path.Combine(bin,"scripts","vi_emotes.luau"))||
+                File.Exists(Path.Combine(bin,"scripts","six_apples_trainer.luau"));
             bool needViceHookOverlay=needLuauOverlay||(!hasGtm&&!hasMenyoo&&
                 (File.Exists(Path.Combine(pDir,"LeonidaVoices.asi"))||
                  File.Exists(Path.Combine(pDir,"VicePhone.asi"))));

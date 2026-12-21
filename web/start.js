@@ -131,6 +131,13 @@
        tag:t('PORTWATCH VI','MODS PADRÃO'),
        title:t('Installed Mods','Mods Vinculados'),
        sub:modsSub
+     },
+     {
+       id:'trainer',
+       photo:'assets/photo-14.jpg',
+       tag:t('MOD MENU · F6','MOD MENU · F6'),
+       title:'Six Apples Trainer',
+       sub:t('v1.0.0 · Synced across ports','v1.0.0 · Integrado e sincronizado nos ports')
      }
    ];
 

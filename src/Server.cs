@@ -304,6 +304,31 @@ namespace HaruLauncher
                     return Achievements.SaveSettings(ctx.Body);
                 case "POST /api/achievements/toggle":
                     return Achievements.SetEnabled(Json.Bool(Json.Opt(ctx.Body, "enabled"), true));
+                case "GET /api/trainer":
+                    return Trainer.Status(ctx.Query.ContainsKey("build") ? ctx.Query["build"] : "", ctx.Query.ContainsKey("check"));
+                case "POST /api/trainer/install":
+                    return Trainer.InstallOrRepair(Json.Str(Json.Opt(ctx.Body, "source"), ""), false);
+                case "POST /api/trainer/repair":
+                    return Trainer.InstallOrRepair(Json.Str(Json.Opt(ctx.Body, "source"), ""), true);
+                case "POST /api/trainer/uninstall":
+                    return Trainer.Uninstall(Json.Bool(Json.Opt(ctx.Body, "preserveProfiles"), true));
+                case "POST /api/trainer/toggle":
+                    return Trainer.SetEnabled(
+                        Json.Bool(Json.Opt(ctx.Body, "enabled"), true),
+                        Json.Str(Json.Opt(ctx.Body, "build"), ""),
+                        Json.Str(Json.Opt(ctx.Body, "profile"), ""));
+                case "POST /api/trainer/settings":
+                case "POST /api/trainer/modules":
+                case "POST /api/trainer/update-policy":
+                    return Trainer.SaveSettings(ctx.Body);
+                case "POST /api/trainer/check-updates":
+                    return Trainer.CheckUpdates(true);
+                case "POST /api/trainer/rollback":
+                    return Trainer.Rollback();
+                case "GET /api/trainer/diagnose":
+                    return Trainer.Diagnose(ctx.Query.ContainsKey("build") ? ctx.Query["build"] : "");
+                case "POST /api/trainer/restore-defaults":
+                    return Trainer.RestoreDefaults();
                 case "GET /api/community/live": return LiveSync.CommunityStatus(ctx.Query.ContainsKey("refresh"));
                 case "POST /api/diagnostics/export":
                     return Diagnostics.ExportBundle(Json.Bool(Json.Opt(ctx.Body, "openFolder"), true));

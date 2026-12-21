@@ -2487,3 +2487,24 @@ body.starting{background:black}
 }
 .prefs-update-box strong { display: block; font-size: 13px; color: #fff; }
 .prefs-update-box small { display: block; font-size: 11.5px; margin-top: 2px; }
+
+/* Six Apples Trainer section */
+.trainer-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 14px; margin-bottom: 16px; }
+.trainer-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.trainer-ver { font-size: 13px; color: #74d652; font-weight: 600; margin-left: 8px; }
+.trainer-ver.off { color: #f06d5b; }
+.trainer-grid { margin-top: 14px; gap: 14px; }
+.trainer-form { display: flex; flex-direction: column; gap: 10px; }
+.trainer-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #c8cfd8; }
+.trainer-form .switch-row { flex-direction: row; align-items: center; gap: 8px; }
+.trainer-btn-row { display: flex; gap: 8px; margin-top: 4px; }
+.trainer-modules { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.trainer-conflicts { margin-top: 10px; }
+.trainer-ok { padding: 8px 10px; border-radius: 8px; background: rgba(116,214,82,.12); border: 1px solid rgba(116,214,82,.35); color: #8ee070; font-size: 12px; }
+.trainer-warn { padding: 8px 10px; border-radius: 8px; background: rgba(240,109,91,.14); border: 1px solid rgba(240,109,91,.4); color: #ff8e7e; font-size: 12px; }
+.trainer-installed-card { border: 1px solid rgba(116,214,82,.35); background: linear-gradient(135deg, rgba(116,214,82,.08), rgba(24,30,39,.92)); margin-bottom: 14px; }
+.trainer-card-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+.trainer-card-info { min-width: 240px; flex: 1; }
+.trainer-card-title { display: flex; align-items: center; gap: 8px; font-size: 16px; }
+.trainer-card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+#trainerTabBadge { background: rgba(116,214,82,.22); color: #8ee070; border: 1px solid rgba(116,214,82,.45); font-size: 10px; padding: 1px 6px; border-radius: 999px; margin-left: 4px; font-weight: 700; }

@@ -24,6 +24,7 @@ Copy-Item web/assets/apple-*.mp3,web/assets/haru-apple.png,web/assets/photo-*.jp
 if(Test-Path web/assets/fonts){Copy-Item web/assets/fonts "$stage/web/assets/fonts" -Recurse}
 if(Test-Path web/achievements){Copy-Item web/achievements "$stage/web/achievements" -Recurse}
 if(Test-Path saves/presets){New-Item -ItemType Directory -Force "$stage/saves" | Out-Null; Copy-Item saves/presets "$stage/saves/presets" -Recurse}
+if(Test-Path 'tools/six-apples-trainer/six-apples-trainer-v1.0.0.zip'){New-Item -ItemType Directory -Force "$stage/tools/six-apples-trainer" | Out-Null; Copy-Item 'tools/six-apples-trainer/six-apples-trainer-v1.0.0.zip' "$stage/tools/six-apples-trainer/six-apples-trainer-v1.0.0.zip" -Force}
 New-Item -ItemType Directory -Force cache,"$stage/cache" | Out-Null
 $baselineAssets = @(
   @{ Name='gta6-discord-rpc-windows-x64.zip'; Url='https://github.com/michaelpopi1/GTA-VI-Rich-Presence/releases/download/v1.0.3/gta6-discord-rpc-windows-x64.zip'; Hash='424FAE862FD7728A711862CBC1F115865AECCDED70ADE9C4EEDAB1DBDD9872A1' },
@@ -39,7 +40,7 @@ foreach ($a in $baselineAssets) {
   }
   Copy-Item -LiteralPath $cacheFile -Destination "$stage/cache/$($a.Name)" -Force
 }
-foreach($file in 'app.js','language.js','appearance.js','keys.js','essentials.js','setup.js','start.js','ports.js','pt.js'){
+foreach($file in 'app.js','language.js','appearance.js','keys.js','essentials.js','setup.js','start.js','ports.js','pt.js','trainer.js'){
  node .pack/node_modules/terser/bin/terser "web/$file" -c -m -o "$stage/web/$file"
  if($LASTEXITCODE){throw "Minification failed: $file"}
  node --check "$stage/web/$file"
