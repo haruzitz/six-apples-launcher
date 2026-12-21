@@ -2202,7 +2202,7 @@ namespace HaruLauncher
             }
 
             string[] preferred = {
-                "clancy.exe", "vodka.exe", "kelvaroq-engine.exe", "kelvaroq.exe", "kelvaroq-cli.exe", "victory-amd.exe", "kovak.exe", "tequila.exe", "whiskey-hybrid.exe", "whiskey-hybrid-compat.exe",
+                "clancy.exe", "corote.exe", "vodka.exe", "kelvaroq-engine.exe", "kelvaroq.exe", "kelvaroq-cli.exe", "victory-amd.exe", "kovak.exe", "tequila.exe", "whiskey-hybrid.exe", "whiskey-hybrid-compat.exe",
                 "larp.exe", "larp-amd.exe", "larp-xmem.exe",
                 "minixs.exe", "victory.exe", "revictory.exe", "victory-xmem.exe", "victory-bogdy.exe",
                 "jaxe.exe", "miranda.exe", "vesper.exe", "justcity.exe", "darner.exe",

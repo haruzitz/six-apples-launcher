@@ -562,8 +562,140 @@
       .replace(/^falhou · código /,'Failed · code ').replace(/^código /,'Code ').replace(/^Erro: /,'Error: ')
     ).join(' · ');
   }
-  const moreEnglish={'Notas originais do autor':'Original author notes','Descrição original do mod':'Original mod description','Multijogador':'Multiplayer','Método de ampliação':'Upscaler','Modo de ampliação':'Upscaling mode'};
-  window.haruText = text => picker.value === 'en' ? (Object.hasOwn(moreEnglish,text)?moreEnglish[text]:english(text)) : text;
+  const moreEnglish={'Notas originais do autor':'Original author notes','Descrição original do mod':'Original mod description','Multijogador':'Multiplayer','Método de ampliação':'Upscaler','Modo de ampliação':'Upscaling mode','GTA6-Mods.fr (Principal), VIEX & PortWatch VI · instalação integrada':'GTA6-Mods.fr (Primary), VIEX & PortWatch VI · integrated install'};
+  const SUPPORTED = new Set(['pt-BR', 'en', 'es', 'fr', 'de', 'it', 'ru']);
+  const extraLangs = {
+    es: {
+      'Home': 'Inicio', 'Builds': 'Builds', 'Mods': 'Mods', 'My Mods': 'Mis Mods', 'Saves': 'Partidas',
+      'Achievements': 'Logros', 'Key bindings': 'Teclas', 'Graphics': 'Gráficos', 'Optimize': 'Optimizar',
+      'Downloads': 'Descargas', 'Online': 'Online', 'Folder': 'Carpeta', 'Play': 'Jugar',
+      'Play online': 'Jugar online', 'Preferences': 'Preferencias', '⚙ Preferences': '⚙ Preferencias',
+      'Theme': 'Tema', 'Language': 'Idioma', 'Check for update': 'Buscar actualización',
+      'Checking…': 'Comprobando…', 'Up to date': 'Actualizado', 'Update v': 'Actualizar v',
+      'Mod Catalog': 'Catálogo de mods', 'My Installed & Linked Mods': 'Mis Mods instalados y vinculados',
+      'Repositories and builds': 'Repositorios y builds', 'Recommended build': 'Build recomendada',
+      'Refresh catalog': 'Recargar catálogo', 'All sources': 'Todas las fuentes', 'All categories': 'Todas las categorías',
+      'Installed': 'Instalados', 'Available': 'Disponibles', 'Unseen mods': 'Novedades sin ver',
+      'Mark all as seen': 'Marcar todos como vistos', 'Download & install': 'Descargar e instalar',
+      'Download & install (GTA6-Mods.fr)': 'Descargar e instalar (GTA6-Mods.fr)', 'Open official page': 'Abrir página oficial',
+      'Enable': 'Activar', 'Disable': 'Desactivar', 'Remove': 'Eliminar', 'Restore': 'Restaurar',
+      'Confirm': 'Confirmar', 'Cancel': 'Cancelar', 'Close': 'Cerrar', 'Apply': 'Aplicar',
+      'QUALITY': 'CALIDAD', 'BALANCED': 'EQUILIBRADO', 'PERFORMANCE': 'RENDIMIENTO',
+      'Import profile': 'Importar perfil', 'Export profile': 'Exportar perfil', 'Reset to default': 'Restaurar valores',
+      'Saves and backups': 'Partidas y copias', 'Create backup': 'Crear copia', 'PC optimization': 'Optimización del PC',
+      'Free RAM': 'Liberar RAM', 'Precompile pipelines': 'Precompilar pipelines', 'Migrate saves, shaders & ports': 'Migrar partidas, shaders y ports',
+      '⇄ Migrate': '⇄ Migrar', 'Updates': 'Actualizaciones', 'Update': 'Actualizar', 'New': 'Nuevo',
+      'GTA6-Mods.fr (Primary)': 'GTA6-Mods.fr (Principal)', 'GTA6-Mods.fr (Primary), VIEX & PortWatch VI · integrated install': 'GTA6-Mods.fr (Principal), VIEX y PortWatch VI · instalación integrada'
+    },
+    fr: {
+      'Home': 'Accueil', 'Builds': 'Builds', 'Mods': 'Mods', 'My Mods': 'Mes Mods', 'Saves': 'Sauvegardes',
+      'Achievements': 'Succès', 'Key bindings': 'Touches', 'Graphics': 'Graphismes', 'Optimize': 'Optimiser',
+      'Downloads': 'Téléchargements', 'Online': 'En ligne', 'Folder': 'Dossier', 'Play': 'Jouer',
+      'Play online': 'Jouer en ligne', 'Preferences': 'Préférences', '⚙ Preferences': '⚙ Préférences',
+      'Theme': 'Thème', 'Language': 'Langue', 'Check for update': 'Vérifier les mises à jour',
+      'Checking…': 'Vérification…', 'Up to date': 'À jour', 'Update v': 'Mettre à jour v',
+      'Mod Catalog': 'Catalogue de mods', 'My Installed & Linked Mods': 'Mes Mods installés et liés',
+      'Repositories and builds': 'Dépôts et builds', 'Recommended build': 'Build recommandée',
+      'Refresh catalog': 'Actualiser le catalogue', 'All sources': 'Toutes les sources', 'All categories': 'Toutes les catégories',
+      'Installed': 'Installés', 'Available': 'Disponibles', 'Unseen mods': 'Nouveautés non vues',
+      'Mark all as seen': 'Tout marquer comme vu', 'Download & install': 'Télécharger et installer',
+      'Download & install (GTA6-Mods.fr)': 'Télécharger et installer (GTA6-Mods.fr)', 'Open official page': 'Ouvrir la page officielle',
+      'Enable': 'Activer', 'Disable': 'Désactiver', 'Remove': 'Supprimer', 'Restore': 'Restaurer',
+      'Confirm': 'Confirmer', 'Cancel': 'Annuler', 'Close': 'Fermer', 'Apply': 'Appliquer',
+      'QUALITY': 'QUALITÉ', 'BALANCED': 'ÉQUILIBRÉ', 'PERFORMANCE': 'PERFORMANCE',
+      'Import profile': 'Importer le profil', 'Export profile': 'Exporter le profil', 'Reset to default': 'Réinitialiser',
+      'Saves and backups': 'Sauvegardes et copies', 'Create backup': 'Créer une sauvegarde', 'PC optimization': 'Optimisation du PC',
+      'Free RAM': 'Libérer la RAM', 'Precompile pipelines': 'Précompiler les pipelines', 'Migrate saves, shaders & ports': 'Migrer sauvegardes, shaders et ports',
+      '⇄ Migrate': '⇄ Migrer', 'Updates': 'Mises à jour', 'Update': 'Mettre à jour', 'New': 'Nouveau',
+      'GTA6-Mods.fr (Primary)': 'GTA6-Mods.fr (Principal)', 'GTA6-Mods.fr (Primary), VIEX & PortWatch VI · integrated install': 'GTA6-Mods.fr (Principal), VIEX & PortWatch VI · installation intégrée'
+    },
+    de: {
+      'Home': 'Start', 'Builds': 'Builds', 'Mods': 'Mods', 'My Mods': 'Meine Mods', 'Saves': 'Spielstände',
+      'Achievements': 'Erfolge', 'Key bindings': 'Tasten', 'Graphics': 'Grafik', 'Optimize': 'Optimieren',
+      'Downloads': 'Downloads', 'Online': 'Online', 'Folder': 'Ordner', 'Play': 'Spielen',
+      'Play online': 'Online spielen', 'Preferences': 'Einstellungen', '⚙ Preferences': '⚙ Einstellungen',
+      'Theme': 'Design', 'Language': 'Sprache', 'Check for update': 'Nach Updates suchen',
+      'Checking…': 'Prüfe…', 'Up to date': 'Aktuell', 'Update v': 'Update v',
+      'Mod Catalog': 'Mod-Katalog', 'My Installed & Linked Mods': 'Installierte & verknüpfte Mods',
+      'Repositories and builds': 'Repositorys und Builds', 'Recommended build': 'Empfohlener Build',
+      'Refresh catalog': 'Katalog aktualisieren', 'All sources': 'Alle Quellen', 'All categories': 'Alle Kategorien',
+      'Installed': 'Installiert', 'Available': 'Verfügbar', 'Unseen mods': 'Neue Mods',
+      'Mark all as seen': 'Alle als gesehen markieren', 'Download & install': 'Herunterladen & installieren',
+      'Download & install (GTA6-Mods.fr)': 'Herunterladen & installieren (GTA6-Mods.fr)', 'Open official page': 'Offizielle Seite öffnen',
+      'Enable': 'Aktivieren', 'Disable': 'Deaktivieren', 'Remove': 'Entfernen', 'Restore': 'Wiederherstellen',
+      'Confirm': 'Bestätigen', 'Cancel': 'Abbrechen', 'Close': 'Schließen', 'Apply': 'Anwenden',
+      'QUALITY': 'QUALITÄT', 'BALANCED': 'AUSGEWOGEN', 'PERFORMANCE': 'LEISTUNG',
+      'Import profile': 'Profil importieren', 'Export profile': 'Profil exportieren', 'Reset to default': 'Zurücksetzen',
+      'Saves and backups': 'Spielstände & Backups', 'Create backup': 'Backup erstellen', 'PC optimization': 'PC-Optimierung',
+      'Free RAM': 'RAM freigeben', 'Precompile pipelines': 'Pipelines vorkompilieren', 'Migrate saves, shaders & ports': 'Saves, Shader & Ports migrieren',
+      '⇄ Migrate': '⇄ Migrieren', 'Updates': 'Updates', 'Update': 'Aktualisieren', 'New': 'Neu',
+      'GTA6-Mods.fr (Primary)': 'GTA6-Mods.fr (Hauptquelle)', 'GTA6-Mods.fr (Primary), VIEX & PortWatch VI · integrated install': 'GTA6-Mods.fr (Hauptquelle), VIEX & PortWatch VI · integrierte Installation'
+    },
+    it: {
+      'Home': 'Home', 'Builds': 'Build', 'Mods': 'Mod', 'My Mods': 'Le mie Mod', 'Saves': 'Salvataggi',
+      'Achievements': 'Obiettivi', 'Key bindings': 'Tasti', 'Graphics': 'Grafica', 'Optimize': 'Ottimizza',
+      'Downloads': 'Download', 'Online': 'Online', 'Folder': 'Cartella', 'Play': 'Gioca',
+      'Play online': 'Gioca online', 'Preferences': 'Preferenze', '⚙ Preferences': '⚙ Preferenze',
+      'Theme': 'Tema', 'Language': 'Lingua', 'Check for update': 'Verifica aggiornamenti',
+      'Checking…': 'Controllo…', 'Up to date': 'Aggiornato', 'Update v': 'Aggiorna v',
+      'Mod Catalog': 'Catalogo mod', 'My Installed & Linked Mods': 'Mod installate e collegate',
+      'Repositories and builds': 'Repository e build', 'Recommended build': 'Build consigliata',
+      'Refresh catalog': 'Aggiorna catalogo', 'All sources': 'Tutte le fonti', 'All categories': 'Tutte le categorie',
+      'Installed': 'Installate', 'Available': 'Disponibili', 'Unseen mods': 'Novità non viste',
+      'Mark all as seen': 'Segna tutto come visto', 'Download & install': 'Scarica e installa',
+      'Download & install (GTA6-Mods.fr)': 'Scarica e installa (GTA6-Mods.fr)', 'Open official page': 'Apri pagina ufficiale',
+      'Enable': 'Attiva', 'Disable': 'Disattiva', 'Remove': 'Rimuovi', 'Restore': 'Ripristina',
+      'Confirm': 'Conferma', 'Cancel': 'Annulla', 'Close': 'Chiudi', 'Apply': 'Applica',
+      'QUALITY': 'QUALITÀ', 'BALANCED': 'BILANCIATO', 'PERFORMANCE': 'PRESTAZIONI',
+      'Import profile': 'Importa profilo', 'Export profile': 'Esporta profilo', 'Reset to default': 'Ripristina',
+      'Saves and backups': 'Salvataggi e backup', 'Create backup': 'Crea backup', 'PC optimization': 'Ottimizzazione PC',
+      'Free RAM': 'Libera RAM', 'Precompile pipelines': 'Precompila pipeline', 'Migrate saves, shaders & ports': 'Migra salvataggi, shader e port',
+      '⇄ Migrate': '⇄ Migra', 'Updates': 'Aggiornamenti', 'Update': 'Aggiorna', 'New': 'Nuovo',
+      'GTA6-Mods.fr (Primary)': 'GTA6-Mods.fr (Principale)', 'GTA6-Mods.fr (Primary), VIEX & PortWatch VI · integrated install': 'GTA6-Mods.fr (Principale), VIEX e PortWatch VI · installazione integrata'
+    },
+    ru: {
+      'Home': 'Главная', 'Builds': 'Сборки', 'Mods': 'Моды', 'My Mods': 'Мои моды', 'Saves': 'Сохранения',
+      'Achievements': 'Достижения', 'Key bindings': 'Клавиши', 'Graphics': 'Графика', 'Optimize': 'Оптимизация',
+      'Downloads': 'Загрузки', 'Online': 'Онлайн', 'Folder': 'Папка', 'Play': 'Играть',
+      'Play online': 'Играть онлайн', 'Preferences': 'Настройки', '⚙ Preferences': '⚙ Настройки',
+      'Theme': 'Тема', 'Language': 'Язык', 'Check for update': 'Проверить обновления',
+      'Checking…': 'Проверка…', 'Up to date': 'Актуально', 'Update v': 'Обновить v',
+      'Mod Catalog': 'Каталог модов', 'My Installed & Linked Mods': 'Установленные моды',
+      'Repositories and builds': 'Репозитории и сборки', 'Recommended build': 'Рекомендуемая сборка',
+      'Refresh catalog': 'Обновить каталог', 'All sources': 'Все источники', 'All categories': 'Все категории',
+      'Installed': 'Установлены', 'Available': 'Доступны', 'Unseen mods': 'Новые моды',
+      'Mark all as seen': 'Отметить всё прочитанным', 'Download & install': 'Скачать и установить',
+      'Download & install (GTA6-Mods.fr)': 'Скачать и установить (GTA6-Mods.fr)', 'Open official page': 'Открыть страницу',
+      'Enable': 'Включить', 'Disable': 'Отключить', 'Remove': 'Удалить', 'Restore': 'Восстановить',
+      'Confirm': 'Подтвердить', 'Cancel': 'Отмена', 'Close': 'Закрыть', 'Apply': 'Применить',
+      'QUALITY': 'КАЧЕСТВО', 'BALANCED': 'БАЛАНС', 'PERFORMANCE': 'СКОРОСТЬ',
+      'Import profile': 'Импорт профиля', 'Export profile': 'Экспорт профиля', 'Reset to default': 'Сбросить',
+      'Saves and backups': 'Сохранения и бэкапы', 'Create backup': 'Создать бэкап', 'PC optimization': 'Оптимизация ПК',
+      'Free RAM': 'Очистить ОЗУ', 'Precompile pipelines': 'Предкомпиляция', 'Migrate saves, shaders & ports': 'Миграция сохранений и шейдеров',
+      '⇄ Migrate': '⇄ Миграция', 'Updates': 'Обновления', 'Update': 'Обновить', 'New': 'Новый',
+      'GTA6-Mods.fr (Primary)': 'GTA6-Mods.fr (Основной)', 'GTA6-Mods.fr (Primary), VIEX & PortWatch VI · integrated install': 'GTA6-Mods.fr (Основной), VIEX и PortWatch VI · встроенная установка'
+    }
+  };
+  window.haruLang = () => picker && SUPPORTED.has(picker.value) ? picker.value : 'pt-BR';
+  window.haruTr = (en, pt) => {
+    const l = window.haruLang();
+    if (l === 'pt-BR') return pt;
+    if (l === 'en') return en;
+    const dict = extraLangs[l];
+    return (dict && (dict[en] || dict[pt])) || en;
+  };
+  window.haruText = text => {
+    const lang = window.haruLang();
+    if (lang === 'pt-BR') return text;
+    const en = Object.hasOwn(moreEnglish, text) ? moreEnglish[text] : english(text);
+    if (lang === 'en') return en;
+    const dict = extraLangs[lang];
+    if (dict) {
+      if (Object.hasOwn(dict, en)) return dict[en];
+      if (Object.hasOwn(dict, text)) return dict[text];
+    }
+    return en;
+  };
   const attrs = new WeakMap();
   function attributes(element) {
     if (!element || element.nodeType !== 1) return;
@@ -581,7 +713,7 @@
   const originals = new WeakMap();
   function translate(node) {
     if (node.nodeType !== Node.TEXT_NODE || !node.parentElement ||
-        node.parentElement.closest('script, style, pre, code, textarea, #nativeSettings, #essentials, #onlineDesk, #quick, #welcome, #tk, #tkEdit, #gameVideo, #launcherLanguage, #gfxQuickRows, #savePresetsGrid, #activeSaveCard, #savePlayersList, #liveSyncSummary, #liveSyncEvents, #liveCommunityPorts, #heroMetaStrip, #optimizerDashboard, #ramPanel')) return;
+        node.parentElement.closest('script, style, pre, code, textarea, #nativeSettings, #essentials, #onlineDesk, #quick, #welcome, #tk, #tkEdit, #gameVideo, #launcherLanguage, #langMenu, #gfxQuickRows, #savePresetsGrid, #activeSaveCard, #savePlayersList, #liveSyncSummary, #liveSyncEvents, #liveCommunityPorts, #heroMetaStrip, #optimizerDashboard, #ramPanel')) return;
     const previous = originals.get(node);
     const raw = previous && node.data === previous.rendered ? previous.raw : node.data;
     const rendered = raw.replace(/\S[\s\S]*\S|\S/, window.haruText);
@@ -610,7 +742,8 @@
   };
   fetch('/api/ui/language').then(response => response.json()).then(data => {
     if (changed) return;
-    picker.value = data.language === 'pt-BR' ? 'pt-BR' : 'en';
+    const raw = String(data.language || '');
+    picker.value = SUPPORTED.has(raw) ? raw : (raw.startsWith('pt') ? 'pt-BR' : 'en');
     apply();
   }).catch(console.error);
   new MutationObserver(records => {

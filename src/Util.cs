@@ -299,6 +299,11 @@ namespace HaruLauncher
 
         public static string Get(string url, int timeoutMs)
         {
+            return GetWithHeaders(url, timeoutMs, null);
+        }
+
+        public static string GetWithHeaders(string url, int timeoutMs, Dictionary<string, string> headers)
+        {
             string currentUrl = url;
             int redirects = 0;
             for (int attempt = 0; attempt < 2;)
@@ -315,6 +320,14 @@ namespace HaruLauncher
                     req.Accept = "application/json,text/html,*/*";
                     req.Headers[HttpRequestHeader.CacheControl] = "no-cache";
                     req.Headers[HttpRequestHeader.Pragma] = "no-cache";
+                    if (headers != null)
+                    {
+                        foreach (KeyValuePair<string, string> kv in headers)
+                        {
+                            if (!string.IsNullOrEmpty(kv.Key) && kv.Value != null)
+                                req.Headers[kv.Key] = kv.Value;
+                        }
+                    }
                     using (HttpWebResponse res = (HttpWebResponse)req.GetResponse())
                     using (Stream s = res.GetResponseStream())
                     using (StreamReader r = new StreamReader(s, Encoding.UTF8))

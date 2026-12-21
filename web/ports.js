@@ -13,7 +13,7 @@ function portCover(item,picker=false){
  }else if(b.stability!=null&&b.stability!==''&&Number.isFinite(st)&&st>=0&&st<=100){
    const votes=b.source==='portwatch';
    stat=Math.round(st*(st<=1?100:1))+'% '+(votes?t('positive','positivas'):t('stability','estabilidade'));
-   tip=b.source==='portwatch'?'PortWatch · worksShare':(b.source==='activity'?'actiVIty':'BuildWatch')+' · '+t('reported stability','estabilidade publicada');
+   tip=b.source==='portwatch'?'PortWatch · worksShare':(b.source==='activity'?'actiVIty':'Six Apples')+' · '+t('reported stability','estabilidade publicada');
  }
  return '<span class="portCover" title="'+esc(tip)+'"><img loading="lazy" decoding="async" alt="" src="assets/photo-'+n+'.jpg">'+
    (picker?'<strong>'+esc(b.name||b.id)+'</strong>':'')+

@@ -185,7 +185,7 @@ namespace HaruLauncher
             catch (Exception ex)
             {
                 Log.Write("ui.webview", ex.Message);
-                bool english = Convert.ToString(Config.Get("ui.language","en"))=="en";
+                bool english = !Convert.ToString(Config.Get("ui.language","en")).StartsWith("pt", StringComparison.OrdinalIgnoreCase);
                 MessageBox.Show((english ? "Could not start WebView2." : "Não foi possível iniciar o WebView2.") + "\n\n" + ex.Message +
                                 (english ? "\n\nOpening Six Apples in your default browser." : "\n\nA interface será aberta no navegador padrão."),
                                 "SIX APPLES", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -269,7 +269,7 @@ namespace HaruLauncher
                 if (playing)
                 {
                     if (!IsAutoGameModeEnabled()) return;
-                    bool english = string.Equals(Convert.ToString(Config.Get("ui.language", "pt-BR")), "en", StringComparison.OrdinalIgnoreCase);
+                    bool english = !Convert.ToString(Config.Get("ui.language", "pt-BR")).StartsWith("pt", StringComparison.OrdinalIgnoreCase);
                     _updatingGameModeUi = true;
                     try
                     {
@@ -399,7 +399,7 @@ namespace HaruLauncher
                     try { singleInstanceMutex.Close(); } catch { }
                     FocusExistingLauncherWindow();
                     MessageBox.Show(
-                        Convert.ToString(Config.Get("ui.language", "pt")) == "en"
+                        !Convert.ToString(Config.Get("ui.language", "pt")).StartsWith("pt", StringComparison.OrdinalIgnoreCase)
                             ? "Six Apples Launcher is already running. Use the existing window to avoid cache/save conflicts."
                             : "O Six Apples Launcher já está aberto. Use a janela existente para evitar conflito de cache/saves.",
                         "SIX APPLES", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -424,7 +424,7 @@ namespace HaruLauncher
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show((Convert.ToString(Config.Get("ui.language","en"))=="en" ? "Could not start the local launcher server.\n" : "Falha ao iniciar o servidor local do launcher.\n") + ex.Message,
+                    MessageBox.Show((!Convert.ToString(Config.Get("ui.language","en")).StartsWith("pt", StringComparison.OrdinalIgnoreCase) ? "Could not start the local launcher server.\n" : "Falha ao iniciar o servidor local do launcher.\n") + ex.Message,
                                     "SIX APPLES", MessageBoxButtons.OK, MessageBoxIcon.Error);
                     return;
                 }

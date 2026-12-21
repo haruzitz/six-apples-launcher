@@ -661,7 +661,7 @@ namespace HaruLauncher
 
         private static readonly string[] KnownPortExeNames =
         {
-            "vodka.exe", "vodka-custom.exe", "clancy.exe", "victory-amd.exe", "victory.exe",
+            "corote.exe", "vodka.exe", "vodka-custom.exe", "clancy.exe", "victory-amd.exe", "victory.exe",
             "larp.exe", "kelvaroq-engine.exe", "kelvaroq.exe", "kelvaroq-cli.exe",
             "whiskey-hybrid.exe", "whiskey.exe", "minixs.exe", "kovak.exe", "tequila.exe",
             "darner.exe", "donnie.exe", "sixmoon.exe", "mandy.exe", "jaxe.exe",

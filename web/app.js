@@ -57,7 +57,7 @@ function isPt() {
 }
 
 function tr(en, pt) {
-  return isPt() ? pt : en;
+  return window.haruTr ? window.haruTr(en, pt) : (isPt() ? pt : en);
 }
 
 function bytes(v) {
@@ -227,24 +227,78 @@ document.querySelectorAll('[data-clancy-profile]').forEach(panel => {
 
 /* ------------------------------ topbar pills & real-time live sync ------------------------------ */
 
+function sixModsLangPrefix() {
+  const l = String((window.haruLang ? window.haruLang() : document.documentElement.lang) || 'pt-BR').toLowerCase();
+  if (l.startsWith('fr')) return '';
+  if (l.startsWith('pt')) return '/pt';
+  if (l.startsWith('es')) return '/es';
+  if (l.startsWith('de')) return '/de';
+  if (l.startsWith('it')) return '/it';
+  if (l.startsWith('ru')) return '/ru';
+  return '/en';
+}
+
+function localizeSixModsUrl(url) {
+  const u = String(url || '').trim();
+  const m = u.match(/^https?:\/\/(?:www\.)?gta6-mods\.fr\/(?:(?:pt|en|es|fr|de|it|ru)\/)?(.*)$/i);
+  if (!m) return u;
+  const tail = m[1].replace(/^\/+/, '');
+  return 'https://gta6-mods.fr' + sixModsLangPrefix() + '/' + tail;
+}
+
 function syncLanguagePill() {
   const picker = document.getElementById('launcherLanguage');
   const code = document.getElementById('langPillCode');
   if (!picker || !code) return;
-  code.textContent = picker.value === 'en' ? 'EN' : 'PT';
+  const map = { 'pt-BR': 'PT', en: 'EN', es: 'ES', fr: 'FR', de: 'DE', it: 'IT', ru: 'RU' };
+  code.textContent = map[picker.value] || String(picker.value || 'EN').slice(0, 2).toUpperCase();
+  document.querySelectorAll('#langMenu .lang-menu-item').forEach(btn => {
+    btn.classList.toggle('active', btn.getAttribute('data-lang') === picker.value);
+  });
 }
 
-document.getElementById('btnLangToggle').onclick = () => {
+(function wireLanguageMenu() {
+  const toggle = document.getElementById('btnLangToggle');
+  const menu = document.getElementById('langMenu');
   const picker = document.getElementById('launcherLanguage');
-  if (!picker) return;
-  picker.value = picker.value === 'en' ? 'pt-BR' : 'en';
-  syncLanguagePill();
-  picker.dispatchEvent(new Event('change'));
-};
+  if (!toggle || !menu || !picker) return;
+  const closeMenu = () => {
+    menu.hidden = true;
+    toggle.setAttribute('aria-expanded', 'false');
+  };
+  toggle.onclick = (e) => {
+    e.stopPropagation();
+    const opening = menu.hidden;
+    menu.hidden = !opening;
+    toggle.setAttribute('aria-expanded', opening ? 'true' : 'false');
+  };
+  menu.querySelectorAll('.lang-menu-item').forEach(btn => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      const next = btn.getAttribute('data-lang') || 'pt-BR';
+      picker.value = next;
+      closeMenu();
+      syncLanguagePill();
+      picker.dispatchEvent(new Event('change'));
+    };
+  });
+  document.addEventListener('click', (e) => {
+    if (!menu.hidden && !e.target.closest('.lang-picker-wrap')) closeMenu();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !menu.hidden) closeMenu();
+  });
+})();
 window.addEventListener('language-ready', () => {
   syncLanguagePill();
   renderTopLivePill();
   renderHeroShowcase();
+  if (Array.isArray(state.mods)) {
+    state.mods.forEach(m => {
+      if (m && m.source === 'sixmods' && m.siteUrl) m.siteUrl = localizeSixModsUrl(m.siteUrl);
+    });
+  }
+  if (document.getElementById('view-mods')?.classList.contains('active')) renderMods();
   if (document.getElementById('view-graphics').classList.contains('active')) renderGraphicsOverview();
   if (document.getElementById('view-optimizer')?.classList.contains('active')) renderOptimizerPage();
   if (document.getElementById('view-saves').classList.contains('active')) renderSavesPage();
@@ -1015,7 +1069,6 @@ function renderBuilds() {
   }
 
   const sourceInfo = [
-    { id: 'buildwatch', label: 'BuildWatch' },
     { id: 'portwatch', label: 'PortWatch' },
     { id: 'activity', label: 'actiVIty' },
     { id: 'haru', label: 'Destaques Six Apples' }
@@ -1038,7 +1091,7 @@ function renderBuilds() {
   const downloadPick = state.builds.filter(b => b.recommendationEligible && !installedIds.includes(b.id))
     .sort((a, b) => b.matchScore - a.matchScore)[0];
   const renderBuildCard = build => {
-    const sourceLabel = build.source === 'buildwatch' ? 'BuildWatch' : (build.source === 'portwatch' ? 'PortWatch' : (build.source === 'activity' ? 'actiVIty' : (build.source === 'haru' ? 'Destaque Six Apples' : build.source || '')));
+    const sourceLabel = build.source === 'portwatch' ? 'PortWatch' : (build.source === 'activity' ? 'actiVIty' : (build.source === 'haru' ? 'Destaque Six Apples' : build.source || ''));
     const vendors = (build.vendor || []).map(v => `<span class="badge vendor-${esc(v)}">${esc(vendorLabel(v))}</span>`).join('');
     const fps = build.fps ? Number(build.fps) : null;
     const metrics = [
@@ -1384,7 +1437,12 @@ function mdToHtml(md) {
 /* ------------------------------ mods (PortWatch VI 1-click + Rich Installed Manager) ------------------------------ */
 
 let modRequest = 0, modSeen = null, lastModCheck = 0, modLoading = false, modRetry = false;
-function modIds(m) { return [m && m.source === 'sixmods' ? 'gm:' + m.sixmodsId : 'pw:' + m.id]; }
+function modIds(m) {
+  if (!m) return ['pw:'];
+  if (m.source === 'sixmods') return ['gm:' + m.sixmodsId];
+  if (m.source === 'viex') return ['vx:' + (m.viexSlug || m.id)];
+  return ['pw:' + m.id];
+}
 function unseen(m) { return !!modSeen && !modIds(m).some(id => modSeen.has(id)); }
 
 async function remember(ids) {
@@ -1473,18 +1531,20 @@ async function loadMods(force = false) {
     } catch (e) { modRetry = true; modLoading = false; lastModCheck = Date.now(); toast(e.message, 'err'); return; }
   }
   const info = document.getElementById('modSources');
-  info.textContent = tr('Loading PortWatch VI & GTA6-Mods.fr catalogs…', 'Consultando catálogos PortWatch VI e GTA6-Mods.fr…');
+  info.textContent = tr('Loading GTA6-Mods.fr, VIEX & PortWatch VI catalogs…', 'Consultando catálogos GTA6-Mods.fr, VIEX e PortWatch VI…');
   const grid = document.getElementById('modGrid');
   if (!state.mods.length) grid.classList.add('loading');
   try {
     const refreshQ = force === true ? '?refresh=1' : '';
-    const [data, smData] = await Promise.all([
+    const [data, smData, vxData] = await Promise.all([
       api('/api/mods' + refreshQ).catch(() => ({ catalog: [] })),
-      api('/api/sixmods/catalog' + refreshQ).catch(() => ({ catalog: [] }))
+      api('/api/sixmods/catalog' + refreshQ).catch(() => ({ catalog: [] })),
+      api('/api/viex/catalog' + refreshQ).catch(() => ({ catalog: [] }))
     ]);
     if (request !== modRequest) return;
     const pw = (data.catalog || []).map(m => Object.assign({}, m, { source: 'pw' }));
-    const gm = (smData.catalog || []).map(m => Object.assign({}, m, { source: 'sixmods' }));
+    const gm = (smData.catalog || []).map(m => Object.assign({}, m, { source: 'sixmods', siteUrl: localizeSixModsUrl(m.siteUrl) }));
+    const vx = (vxData.catalog || []).map(m => Object.assign({}, m, { source: 'viex' }));
     state.multiplayer = data.multiplayer || [];
     const local = await api('/api/local-mods').catch(() => ({ mods: [] }));
     if (request !== modRequest) return;
@@ -1500,18 +1560,23 @@ async function loadMods(force = false) {
     if (gm.length && ![...modSeen].some(id => id.startsWith('gm:'))) {
       initial.push(...gm.map(m => 'gm:' + m.sixmodsId));
     }
+    if (vx.length && ![...modSeen].some(id => id.startsWith('vx:'))) {
+      initial.push(...vx.map(m => 'vx:' + (m.viexSlug || m.id)));
+    }
     await remember([...new Set(initial)]);
     if (request !== modRequest) return;
 
-    state.mods = gm.concat(pw);
+    state.mods = gm.concat(vx, pw);
     const pSm = document.getElementById('pillCountSixmods');
+    const pVx = document.getElementById('pillCountViex');
     const pPw = document.getElementById('pillCountPw');
     const pAll = document.getElementById('pillCountAll');
     if (pSm) pSm.textContent = gm.length ? `(${gm.length})` : '';
+    if (pVx) pVx.textContent = vx.length ? `(${vx.length})` : '';
     if (pPw) pPw.textContent = pw.length ? `(${pw.length})` : '';
     if (pAll) pAll.textContent = state.mods.length ? `(${state.mods.length})` : '';
-    modRetry = (data.offline && smData.offline) || !state.mods.length;
-    info.textContent = 'GTA6-Mods.fr (' + gm.length + ') · PortWatch VI (' + pw.length + ')' +
+    modRetry = (data.offline && smData.offline && vxData.offline) || !state.mods.length;
+    info.textContent = 'GTA6-Mods.fr (' + gm.length + ') · VIEX (' + vx.length + ') · PortWatch VI (' + pw.length + ')' +
       (modRetry ? ' (offline)' : '') + ' · ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     newsBadge();
     populateModCategories();
@@ -1664,7 +1729,7 @@ function renderMods() {
   }
 
   const spotlight = document.getElementById('modSpotlight');
-  const showSpotlight = spotlight && srcFilter !== 'pw' && !search && !cat && !stateFilter && !compatibilityFilter && !feature && sort === 'popular';
+  const showSpotlight = spotlight && srcFilter !== 'pw' && srcFilter !== 'viex' && !search && !cat && !stateFilter && !compatibilityFilter && !feature && sort === 'popular';
   const spotlightMods = showSpotlight
     ? state.mods.filter(m => m.source === 'sixmods' && m.hasImage).slice(0, 3)
     : [];
@@ -1753,24 +1818,27 @@ function renderMods() {
     const isEnabled = instRecord ? instRecord.enabled !== false : false;
     const pt = isPt();
     const isSix = mod.source === 'sixmods';
+    const isViex = mod.source === 'viex';
     const dateLabel = sort === 'new' ? (pt ? 'Adicionado' : 'Listed') : mod.modifiedAt ? (pt ? 'Página atualizada' : 'Page updated') : (pt ? 'Último envio' : 'Last push');
     const badges = [
       unseen(mod) ? `<span class="badge ok">${pt ? 'Novo' : 'New'}</span>` : '',
       ['new', 'updated'].includes(sort) ? `<span class="badge">${time(mod) ? dateLabel + ' · ' + new Date(time(mod)).toLocaleString(pt ? 'pt-BR' : 'en-US', { dateStyle: 'short', timeStyle: 'short' }) : (pt ? 'Sem data' : 'Date unavailable')}</span>` : '',
       `<span class="badge pink">${esc(modCategoryLabel(mod.category))}</span>`,
       mod.subCategory ? `<span class="badge">${esc(mod.subCategory)}</span>` : '',
+      isViex && mod.compatibility === 'verified' ? `<span class="badge ok">✓ ${pt ? 'Verificado' : 'Verified'}</span>` : '',
+      isViex && mod.downloads > 0 ? `<span class="badge">⬇ ${mod.downloads}</span>` : '',
       mod.stars ? `<span class="badge">★ ${mod.stars}</span>` : '',
-      mod.likes ? `<span class="badge">${mod.likes} ${pt ? 'curtidas' : 'likes'}</span>` : '',
+      !isViex && mod.likes ? `<span class="badge">${mod.likes} ${pt ? 'curtidas' : 'likes'}</span>` : '',
       (mod.works || []).length ? `<span class="badge ok">${mod.works.length} port(s) testado(s)</span>` : ''
     ].join('');
     const rawDesc = String(mod.summary || mod.description || '').trim();
-    const sourceBadge = isSix ? 'GTA6-Mods.fr' : 'PortWatch VI';
-    const subAuthor = isSix ? (mod.author || 'GTA6-Mods.fr') : (mod.repo || '');
+    const sourceBadge = isSix ? 'GTA6-Mods.fr' : (isViex ? 'VIEX' : 'PortWatch VI');
+    const subAuthor = isSix ? (mod.author || 'GTA6-Mods.fr') : (isViex ? (mod.author || 'VIEX') : (mod.repo || ''));
     return `
     <div class="card js-modcard" data-id="${esc(mod.id)}" style="cursor:pointer">
       <div class="mod-card-media">
         ${modImageMarkup(mod, 'card')}
-        <span class="card-source-overlay ${isSix ? 'is-sixmods' : ''}">${esc(sourceBadge)}</span>
+        <span class="card-source-overlay ${isSix ? 'is-sixmods' : (isViex ? 'is-viex' : '')}">${esc(sourceBadge)}</span>
       </div>
       <div class="card-head">
         <div>
@@ -1817,6 +1885,12 @@ function renderMods() {
       }
       btn.disabled = true;
       const res = await api('/api/mods/install', { method: 'POST', body: { id: id, targetBuild: state.targetBuild } });
+      if (!res.ok && res.openUrl) {
+        window.open(res.openUrl, '_blank');
+        toast(res.error || tr('Opening official mod page…', 'Abrindo página oficial do mod…'), 'warn');
+        btn.disabled = false;
+        return;
+      }
       toast(res.ok ? (res.message || 'Baixando e instalando mod automaticamente...') : (res.error || 'Falha ao instalar.'), res.ok ? 'ok' : 'err');
       if (res.ok) startPolling();
       setTimeout(() => { loadMods(); loadLocalMods(); }, 1500);
@@ -1862,13 +1936,15 @@ function openModDetail(id) {
 
   const detail = document.getElementById('modDetail');
   const isSixMods = mod.source === 'sixmods';
+  const isViexMod = mod.source === 'viex';
+  const srcName = isSixMods ? 'GTA6-Mods.fr' : (isViexMod ? 'VIEX' : 'PortWatch VI');
   detail.innerHTML = `
     ${modImageMarkup(mod, 'detail')}
     <div class="mod-head">
       ${modImageMarkup(mod, 'icon')}
       <div>
         <h3>${esc(mod.name)}</h3>
-        <div class="mod-repo">${esc(isSixMods ? (mod.author || 'GTA6-Mods.fr') : (mod.repo || ''))} · ${esc(modCategoryLabel(mod.category))} ${mod.licence ? '· ' + esc(mod.licence) : ''} · ${isSixMods ? 'GTA6-Mods.fr' : 'PortWatch VI'}</div>
+        <div class="mod-repo">${esc((isSixMods || isViexMod) ? (mod.author || srcName) : (mod.repo || ''))} · ${esc(modCategoryLabel(mod.category))} ${mod.licence ? '· ' + esc(mod.licence) : ''} · ${srcName}</div>
       </div>
     </div>
     ${isSixMods ? '<div id="sixmodsExtraMeta" class="chip-row" style="margin-bottom:10px"><span class="badge">Carregando metadados do GTA6-Mods.fr…</span></div>' : ''}
@@ -1938,6 +2014,11 @@ document.getElementById('modInstall').onclick = async () => {
   }
   const id = currentMod.id;
   const res = await api('/api/mods/install', { method: 'POST', body: { id: id, targetBuild: state.targetBuild } });
+  if (!res.ok && res.openUrl) {
+    window.open(res.openUrl, '_blank');
+    toast(res.error || tr('Opening official mod page…', 'Abrindo página oficial do mod…'), 'warn');
+    return;
+  }
   toast(res.ok ? (res.message || 'Baixando e instalando automaticamente...') : (res.error || 'Falha ao instalar.'), res.ok ? 'ok' : 'err');
   if (res.ok) { startPolling(); document.getElementById('modBackdrop').classList.add('hidden'); }
 };
@@ -2027,11 +2108,13 @@ function renderLocalMods() {
 
     const originText = mod.sixmodsId > 0 || mod.source === 'GTA6-Mods.fr'
       ? 'GTA6-Mods.fr'
-      : (mod.origin === 'catalogo'
-          ? 'PortWatch VI'
-          : ((mod.category === 'external' || (mod.source && !mod.source.includes('\\') && !mod.source.includes('/') && mod.source !== 'Local'))
-              ? (mod.source || 'Git')
-              : tr('Local / Built-in', 'Local / Padrão')));
+      : (mod.source === 'VIEX' || String(mod.id || '').startsWith('vx-')
+          ? 'VIEX'
+          : (mod.origin === 'catalogo'
+              ? 'PortWatch VI'
+              : ((mod.category === 'external' || (mod.source && !mod.source.includes('\\') && !mod.source.includes('/') && mod.source !== 'Local'))
+                  ? (mod.source || 'Git')
+                  : tr('Local / Built-in', 'Local / Padrão'))));
     const plugins = Array.isArray(mod.plugins) ? mod.plugins : [];
     const desc = mod.description || catMatch?.summary || (plugins.length
       ? tr('Injected automatically into all compatible ports.', 'Injetado automaticamente em todos os ports compatíveis.')

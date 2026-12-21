@@ -56,14 +56,23 @@ namespace HaruLauncher
             lock (Sync)
             {
                 if (!force && _catalogCache != null && (DateTime.Now - _catalogTime).TotalMinutes < 30)
+                {
+                    foreach (Dictionary<string, object> cachedEntry in _catalogCache)
+                    {
+                        cachedEntry["siteUrl"] = NormalizeSiteUrl(
+                            Json.Str(Json.Opt(cachedEntry, "siteUrl"), ""),
+                            Json.Str(Json.Opt(cachedEntry, "slug"), ""));
+                    }
                     return _catalogCache;
+                }
 
                 List<Dictionary<string, object>> mods = new List<Dictionary<string, object>>();
                 HashSet<int> seenIds = new HashSet<int>();
+                string langPrefix = CurrentLangPrefix();
 
                 for (int page = 1; page <= 5; page++)
                 {
-                    string url = SiteBase + "/wp-json/wp/v2/mods?per_page=100&page=" + page + "&_embed=wp:featuredmedia,author";
+                    string url = SiteBase + langPrefix + "/wp-json/wp/v2/mods?per_page=100&page=" + page + "&_embed=wp:featuredmedia,author";
                     string raw = Net.Get(url, 25000);
                     if (string.IsNullOrEmpty(raw))
                     {
@@ -216,18 +225,36 @@ namespace HaruLauncher
             return new List<Dictionary<string, object>>();
         }
 
+        public static string CurrentLangPrefix()
+        {
+            string l = Convert.ToString(Config.Get("ui.language", "pt-BR") ?? "pt-BR").Trim().ToLowerInvariant();
+            if (l.StartsWith("fr")) return "";
+            if (l.StartsWith("pt")) return "/pt";
+            if (l.StartsWith("es")) return "/es";
+            if (l.StartsWith("de")) return "/de";
+            if (l.StartsWith("it")) return "/it";
+            if (l.StartsWith("ru")) return "/ru";
+            return "/en";
+        }
+
         public static string NormalizeSiteUrl(string url, string slug)
         {
+            string pfx = CurrentLangPrefix();
             string u = (url ?? "").Trim();
             if (u.Length > 0)
             {
-                u = Regex.Replace(u, @"^(https?://(?:www\.)?gta6-mods\.fr)/pt/([^/?#]+/?)$", "$1/$2", RegexOptions.IgnoreCase);
+                Match m = Regex.Match(u, @"^https?://(?:www\.)?gta6-mods\.fr/(?:(?:pt|en|es|fr|de|it|ru)/)?(.*)$", RegexOptions.IgnoreCase);
+                if (m.Success)
+                {
+                    string tail = m.Groups[1].Value.TrimStart('/');
+                    return tail.Length > 0 ? (SiteBase + pfx + "/" + tail) : (SiteBase + pfx + "/");
+                }
                 if (u.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
                     u.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
                     return u;
             }
             string s = (slug ?? "").Trim().Trim('/');
-            return s.Length > 0 ? (SiteBase + "/" + Uri.EscapeDataString(s) + "/") : (SiteBase + "/");
+            return s.Length > 0 ? (SiteBase + pfx + "/" + Uri.EscapeDataString(s) + "/") : (SiteBase + pfx + "/");
         }
 
         // ------------------------------------------------------------------ On-demand Mod Detail
@@ -242,11 +269,14 @@ namespace HaruLauncher
                 if (_detailCache.TryGetValue(sixmodsId, out cached) &&
                     (DateTime.Now - cached.Key).TotalMinutes < 15)
                 {
+                    string cachedUrl = Json.Str(Json.Opt(cached.Value, "url"), "");
+                    if (cachedUrl.Length > 0)
+                        cached.Value["url"] = NormalizeSiteUrl(cachedUrl, Json.Str(Json.Opt(cached.Value, "slug"), ""));
                     return cached.Value;
                 }
             }
 
-            string raw = Net.Get(SiteBase + "/wp-json/sixmods/v1/mod/" + sixmodsId, 20000);
+            string raw = Net.Get(SiteBase + CurrentLangPrefix() + "/wp-json/sixmods/v1/mod/" + sixmodsId, 20000);
             if (string.IsNullOrEmpty(raw)) return new Dictionary<string, object>();
 
             try
@@ -578,8 +608,11 @@ namespace HaruLauncher
         public static Dictionary<string, object> OpenInstallWindow(int sixmodsId, string title, string url)
         {
             Dictionary<string, object> res = new Dictionary<string, object>();
+            string pfx = CurrentLangPrefix();
             if (string.IsNullOrEmpty(url))
-                url = sixmodsId > 0 ? (SiteBase + "/?p=" + sixmodsId) : (SiteBase + "/pt/");
+                url = sixmodsId > 0 ? (SiteBase + pfx + "/?p=" + sixmodsId) : (SiteBase + pfx + "/");
+            else
+                url = NormalizeSiteUrl(url, "");
 
             if (LauncherForm.OpenSixModsInstaller(sixmodsId, title ?? "GTA6-Mods.fr", url))
             {

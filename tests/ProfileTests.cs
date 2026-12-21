@@ -1286,8 +1286,20 @@ class ProfileTests
         Check(Json.Bool(Json.Opt(updAllEmpty, "ok"), false) && Json.Int(Json.Opt(updAllEmpty, "started"), -1) == 0,
               "LocalMods.UpdateAll returns ok with 0 started when no updates are pending");
 
-        Check(SixMods.NormalizeSiteUrl("https://gta6-mods.fr/pt/dexter-mod/", "dexter-mod") == "https://gta6-mods.fr/dexter-mod/",
-              "SixMods.NormalizeSiteUrl resolves exact mod page URL without broken /pt/ prefix");
+        string origLang = Convert.ToString(Config.Get("ui.language", "pt-BR"));
+        Config.Set("ui.language", "pt-BR");
+        Check(SixMods.NormalizeSiteUrl("https://gta6-mods.fr/pt/dexter-mod/", "dexter-mod") == "https://gta6-mods.fr/pt/dexter-mod/",
+              "SixMods.NormalizeSiteUrl keeps /pt/ prefix for pt-BR launcher language");
+        Config.Set("ui.language", "es");
+        Check(SixMods.NormalizeSiteUrl("https://gta6-mods.fr/pt/dexter-mod/", "dexter-mod") == "https://gta6-mods.fr/es/dexter-mod/",
+              "SixMods.NormalizeSiteUrl switches /pt/ prefix to /es/ for Spanish launcher language");
+        Config.Set("ui.language", "fr");
+        Check(SixMods.NormalizeSiteUrl("https://gta6-mods.fr/en/dexter-mod/", "dexter-mod") == "https://gta6-mods.fr/dexter-mod/",
+              "SixMods.NormalizeSiteUrl uses root URL for French launcher language");
+        Config.Set("ui.language", "en");
+        Check(SixMods.NormalizeSiteUrl("https://gta6-mods.fr/dexter-mod/", "dexter-mod") == "https://gta6-mods.fr/en/dexter-mod/",
+              "SixMods.NormalizeSiteUrl adds /en/ prefix for English launcher language");
+        Config.Set("ui.language", origLang);
         var pwLabMethod = typeof(Mods).GetMethod("FromLab", BindingFlags.Static | BindingFlags.NonPublic);
         var pwEntry = (Map)pwLabMethod.Invoke(null, new object[] { new Map { { "id", "my-cool-mod" }, { "name", "My Cool Mod" }, { "repo", "a/b" } } });
         Check(Json.Str(Json.Opt(pwEntry, "siteUrl"), "") == "https://portwatch-vi.xyz/mods/#my-cool-mod",

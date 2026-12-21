@@ -24,7 +24,8 @@ namespace HaruLauncher
                    id.Length > 3 &&
                    id.Length <= 256 &&
                    (id.StartsWith("pw:", StringComparison.Ordinal) ||
-                    id.StartsWith("gm:", StringComparison.Ordinal));
+                    id.StartsWith("gm:", StringComparison.Ordinal) ||
+                    id.StartsWith("vx:", StringComparison.Ordinal));
         }
 
         internal static Dictionary<string, object> Seen(Dictionary<string, object> body)
@@ -334,6 +335,13 @@ namespace HaruLauncher
             }
             if (source == null)
             {
+                foreach (Dictionary<string, object> mod in ViexMods.Catalog(false))
+                {
+                    if (Json.Str(Json.Opt(mod, "id"), "") == id) { source = mod; break; }
+                }
+            }
+            if (source == null)
+            {
                 result["error"] = "Mod não encontrado no catálogo.";
                 return result;
             }
@@ -341,7 +349,16 @@ namespace HaruLauncher
             string repo = Json.Str(Json.Opt(source, "repo"), "");
             if (repo.Length == 0)
             {
-                result["error"] = "Este mod não possui pacote público para instalação automática.";
+                string siteUrl = Json.Str(Json.Opt(source, "siteUrl"), "");
+                if (siteUrl.Length > 0)
+                {
+                    result["openUrl"] = siteUrl;
+                    result["error"] = "Este mod não possui pacote GitHub direto — abrindo página oficial.";
+                }
+                else
+                {
+                    result["error"] = "Este mod não possui pacote público para instalação automática.";
+                }
                 return result;
             }
 
@@ -461,7 +478,7 @@ namespace HaruLauncher
                             modDir,
                             Json.Str(Json.Opt(sourceSnapshot, "name"), id),
                             Json.Str(Json.Opt(sourceSnapshot, "description"), Json.Str(Json.Opt(sourceSnapshot, "summary"), "")),
-                            "PortWatch VI",
+                            Json.Str(Json.Opt(sourceSnapshot, "sourceName"), "PortWatch VI"),
                             repo,
                             version,
                             Json.Str(Json.Opt(sourceSnapshot, "category"), "other"),

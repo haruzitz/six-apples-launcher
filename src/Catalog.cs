@@ -8,13 +8,11 @@ namespace HaruLauncher
 {
     public static class Catalog
     {
-        public const string BuildWatchUrl = "https://buildwatch.online/builds.js";
         public const string PortWatchUrl = "https://portwatch-vi.xyz/data/tracker.json";
         public const string PortWatchCommunityUrl = "https://portwatch-vi.xyz/data/community.json";
         public const string PortWatchModsUrl = "https://portwatch-vi.xyz/data/mods.json";
         public const string PortWatchLabModsUrl = "https://portwatch-vi.xyz/api/lab/mods";
         public const string PortWatchBase = "https://portwatch-vi.xyz";
-        public const string BuildWatchBase = "https://buildwatch.online";
         public const string ActivityUrl = "https://activity.wtf/api/builds";
         public const string ActivityBase = "https://activity.wtf";
 
@@ -31,17 +29,6 @@ namespace HaruLauncher
 
                 List<Dictionary<string, object>> builds = new List<Dictionary<string, object>>();
                 bool online = false;
-
-                string raw = Net.Get(BuildWatchUrl, 25000);
-                if (!string.IsNullOrEmpty(raw))
-                {
-                    Dictionary<string, object> parsed = ParseBuildWatch(raw);
-                    if (parsed != null)
-                    {
-                        builds = NormalizeBuildWatch(parsed);
-                        online = true;
-                    }
-                }
 
                 string communityRaw = Net.Get(PortWatchCommunityUrl, 25000);
                 List<Dictionary<string, object>> communityBuilds = ParsePortWatchCommunity(communityRaw);
@@ -76,6 +63,7 @@ namespace HaruLauncher
                         builds = Json.List(Json.PathGetRaw(offline, "builds"));
                 }
 
+                builds.RemoveAll(build => string.Equals(Json.Str(Json.Opt(build, "source"), ""), "buildwatch", StringComparison.OrdinalIgnoreCase));
                 builds.RemoveAll(build => Json.Str(Json.Opt(build, "id"), "") == "clancy" &&
                     Json.Str(Json.Opt(build, "source"), "") == "haru");
                 builds.Add(HaruFeaturedBuild());
@@ -117,107 +105,6 @@ namespace HaruLauncher
                 entry["repo"] = gh;
                 if (string.IsNullOrEmpty(url)) entry["repoUrl"] = "https://github.com/" + gh;
             }
-        }
-
-        private static Dictionary<string, object> ParseBuildWatch(string raw)
-        {
-            try
-            {
-                int start = raw.IndexOf('{');
-                int end = raw.LastIndexOf('}');
-                if (start < 0 || end <= start) return null;
-                string json = raw.Substring(start, end - start + 1);
-                return Json.Obj(Json.Parse(json));
-            }
-            catch (Exception ex)
-            {
-                Log.Write("catalog.buildwatch", ex.Message);
-                return null;
-            }
-        }
-
-        private static List<Dictionary<string, object>> NormalizeBuildWatch(Dictionary<string, object> root)
-        {
-            List<Dictionary<string, object>> result = new List<Dictionary<string, object>>();
-            List<Dictionary<string, object>> projects = Json.List(Json.Opt(root, "projects"));
-
-            int sourceRank = 0;
-            foreach (Dictionary<string, object> project in projects)
-            {
-                string name = Json.Str(Json.Opt(project, "name"), "desconhecido");
-                string id = Slug(name);
-                string status = Json.Str(Json.Opt(project, "status"), "");
-                bool comingSoon = Json.Bool(Json.Opt(project, "comingSoon"), false);
-                Dictionary<string, object> entry = new Dictionary<string, object>();
-                entry["id"] = id;
-                entry["name"] = name;
-                entry["author"] = Json.Str(Json.Opt(project, "author"), "");
-                entry["source"] = "buildwatch";
-                entry["score"] = Json.Int(Json.Opt(project, "score"), 0);
-                entry["sourceRank"] = ++sourceRank;
-                entry["status"] = status;
-                entry["comingSoon"] = comingSoon;
-                entry["verified"] = Json.Bool(Json.Opt(project, "verified"), false);
-                entry["vendor"] = VendorList(Json.Opt(project, "vendor"));
-                entry["os"] = Json.Str(Json.Opt(project, "os"), "windows");
-                entry["repoUrl"] = Json.Str(Json.Opt(project, "url"), "");
-                entry["releasesUrl"] = Json.Str(Json.Opt(project, "releasesUrl"), "");
-                entry["videoUrl"] = Json.Str(Json.Opt(project, "videoUrl"), "");
-                entry["avatar"] = Json.Str(Json.Opt(project, "avatar"), "");
-                entry["summary"] = Json.Str(Json.Opt(project, "desc"), "");
-                entry["details"] = Json.Str(Json.Opt(project, "details"), "");
-                entry["pros"] = StringList(Json.Opt(project, "pros"));
-                entry["cons"] = StringList(Json.Opt(project, "cons"));
-                entry["updated"] = Json.Str(Json.Opt(project, "updated"), "");
-
-                Dictionary<string, object> metrics = Json.Obj(Json.Opt(project, "metrics"));
-                entry["fps"] = ParseMetric(metrics, "fps");
-                entry["stability"] = ParseMetric(metrics, "stability");
-                entry["graphics"] = ParseMetric(metrics, "graphics");
-                entry["story"] = ParseMetric(metrics, "story");
-
-                Dictionary<string, object> benchmark = Json.Obj(Json.Opt(project, "benchmark"));
-                Dictionary<string, object> specs = Json.Obj(Json.Opt(benchmark, "specs"));
-                entry["testGpu"] = Json.Str(Json.Opt(specs, "gpu"), "");
-                entry["testRam"] = Json.Str(Json.Opt(specs, "ram"), "");
-                entry["testResolution"] = Json.Str(Json.Opt(specs, "resolution"), "");
-                entry["testCpu"] = Json.Str(Json.Opt(specs, "cpu"), "");
-                entry["testOs"] = Json.Str(Json.Opt(specs, "os"), "");
-                entry["consoleProfile"] = Json.Str(Json.Opt(specs, "consoleProfile"), "");
-                entry["reportTitle"] = Json.Str(Json.Opt(benchmark, "title"), "");
-                entry["reportVerdict"] = Json.Str(Json.Opt(benchmark, "verdict"), "");
-
-                List<Dictionary<string, object>> images = new List<Dictionary<string, object>>();
-                foreach (Dictionary<string, object> img in Json.List(Json.Opt(project, "images")))
-                {
-                    images.Add(new Dictionary<string, object>
-                    {
-                        { "src", Json.Str(Json.Opt(img, "src"), "") },
-                        { "caption", Json.Str(Json.Opt(img, "caption"), "") }
-                    });
-                }
-                entry["images"] = images;
-                if (id == "kelvaroq-private" || id == "kelvaroq" || name.IndexOf("kelvaroq", StringComparison.OrdinalIgnoreCase) >= 0)
-                {
-                    entry["isKelvaroq"] = true;
-                    entry["installedId"] = Kelvaroq.BuildId;
-                    entry["downloadUrl"] = Kelvaroq.DownloadUrl;
-                    entry["docsUrl"] = Kelvaroq.DocsUrl;
-                    entry["gitUrl"] = Kelvaroq.GitUrl;
-                    entry["comingSoon"] = comingSoon || string.Equals(status, "private", StringComparison.OrdinalIgnoreCase);
-                    entry["kelvaroqLocal"] = Kelvaroq.DetectStatus(false);
-                }
-                CanonicalizeBuildRepo(entry);
-                result.Add(entry);
-            }
-
-            result.Sort(delegate(Dictionary<string, object> a, Dictionary<string, object> b)
-            {
-                int score = Json.Int(Json.Opt(b, "score"), 0).CompareTo(Json.Int(Json.Opt(a, "score"), 0));
-                return score != 0 ? score : Json.Int(Json.Opt(a, "sourceRank"), 0).CompareTo(Json.Int(Json.Opt(b, "sourceRank"), 0));
-            });
-            for (int i = 0; i < result.Count; i++) result[i]["sourceRank"] = i + 1;
-            return result;
         }
 
         private static List<Dictionary<string, object>> ParsePortWatchCommunity(string raw)

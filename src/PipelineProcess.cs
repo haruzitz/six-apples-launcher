@@ -231,7 +231,9 @@ namespace HaruLauncher
                 if (Builds.IsVodkaSchemaBuild(buildId, exe))
                 {
                     bool rtx = vendor == "nvidia" && gpuName.IndexOf("RTX", StringComparison.OrdinalIgnoreCase) >= 0;
-                    bool isStockVodka = string.Equals(Path.GetFileName(exe), "vodka.exe", StringComparison.OrdinalIgnoreCase) &&
+                    string exeName = Path.GetFileName(exe);
+                    bool isStockVodka = (string.Equals(exeName, "vodka.exe", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(exeName, "corote.exe", StringComparison.OrdinalIgnoreCase)) &&
                         string.Equals(envPrefix, "LARP_", StringComparison.OrdinalIgnoreCase);
                     if (rtx && Directory.Exists(Path.Combine(exeDir, "dlss")))
                         env[envPrefix + "DLSS_PATH"] = Path.Combine(exeDir, "dlss");

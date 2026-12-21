@@ -183,10 +183,10 @@ namespace HaruLauncher
                 case "POST /api/game/detect": return GameSetup.Handle("detect","");
                 case "POST /api/game/location": return GameSetup.Handle("save",Json.Str(Json.Opt(ctx.Body,"path"),""));
                 case "GET /api/ui/language":
-                    return new Dictionary<string, object> { { "language", Config.Get("ui.language", "en") } };
+                    return new Dictionary<string, object> { { "language", NormalizeLanguage(Convert.ToString(Config.Get("ui.language", "en"))) } };
                 case "POST /api/ui/language":
                     {
-                        string language = Json.Str(Json.Opt(ctx.Body, "language"), "") == "en" ? "en" : "pt-BR";
+                        string language = NormalizeLanguage(Json.Str(Json.Opt(ctx.Body, "language"), ""));
                         Config.Set("ui.language", language);
                         return new Dictionary<string, object> { { "language", language } };
                     }
@@ -338,6 +338,14 @@ namespace HaruLauncher
                         payload["ok"] = true;
                         payload["catalog"] = SixMods.Catalog(ctx.Query.ContainsKey("refresh"));
                         payload["offline"] = SixMods.Offline;
+                        return payload;
+                    }
+                case "GET /api/viex/catalog":
+                    {
+                        Dictionary<string, object> payload = new Dictionary<string, object>();
+                        payload["ok"] = true;
+                        payload["catalog"] = ViexMods.Catalog(ctx.Query.ContainsKey("refresh"));
+                        payload["offline"] = ViexMods.Offline;
                         return payload;
                     }
                 case "GET /api/sixmods/mod":
@@ -646,6 +654,18 @@ namespace HaruLauncher
             Dictionary<string, object> payload = new Dictionary<string, object>();
             payload[key] = list;
             return payload;
+        }
+
+        private static string NormalizeLanguage(string raw)
+        {
+            string l = (raw ?? "").Trim().ToLowerInvariant();
+            if (l.StartsWith("pt")) return "pt-BR";
+            if (l.StartsWith("es")) return "es";
+            if (l.StartsWith("fr")) return "fr";
+            if (l.StartsWith("de")) return "de";
+            if (l.StartsWith("it")) return "it";
+            if (l.StartsWith("ru")) return "ru";
+            return "en";
         }
 
         private static Dictionary<string, object> Error(string message)

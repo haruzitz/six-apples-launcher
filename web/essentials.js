@@ -1,6 +1,6 @@
 (()=>{
  const panel=document.getElementById('essentials');
- const t=(en,pt)=>document.documentElement.lang.startsWith('pt')?pt:en;
+ const t=(en,pt)=>window.haruTr?window.haruTr(en,pt):(document.documentElement.lang.startsWith('pt')?pt:en);
  const names={keys:'TrueKeys',hook:'ScriptHook VI',native:'Native Settings',icons:'Controller Icons',rpc:'Discord Rich Presence',crash:'ViceCrash (Diagnóstico)'};
  const post=(path,body)=>api(path,{method:'POST',body});
  let last='',busy=false,loading=false,notifiedApp='',lastAppData=null;
@@ -15,9 +15,33 @@
  const prefsBtn=document.getElementById('prefsCheckAppUpdate');
  const prefsVer=document.getElementById('prefsAppVersion');
  const prefsStatus=document.getElementById('prefsAppStatus');
+ const topUpdBtn=document.getElementById('btnTopLauncherUpdate');
+ const topUpdText=document.getElementById('topLauncherUpdateText');
  function syncPrefsApp(d){
-   if(!d||!prefsBtn||!prefsVer||!prefsStatus)return;
+   if(!d)return;
    lastAppData=d;
+   if(topUpdBtn&&topUpdText){
+     topUpdBtn.classList.toggle('has-update',!!d.app);
+     topUpdBtn.classList.toggle('is-checking',!!d.appChecking);
+     topUpdBtn.disabled=!!d.appChecking;
+     if(d.app){
+       topUpdText.textContent=t('Update v','Atualizar v')+d.app;
+       topUpdBtn.title=t('New Six Apples update available — click to install','Nova atualização do Six Apples disponível — clique para instalar');
+     }else if(d.appChecking){
+       topUpdText.textContent=t('Checking…','Verificando…');
+       topUpdBtn.title=t('Checking GitHub…','Verificando no GitHub…');
+     }else if(!d.managed){
+       topUpdText.textContent=d.appCurrent&&d.appCurrent!=='dev'?'v'+d.appCurrent:'Dev';
+       topUpdBtn.title=t('Local development copy','Versão local (desenvolvimento)');
+     }else if(d.appError){
+       topUpdText.textContent=d.appCurrent&&d.appCurrent!=='dev'?'v'+d.appCurrent:t('Check update','Atualização');
+       topUpdBtn.title=t('Check failed · click to try again','Falha ao verificar · clique para tentar novamente');
+     }else{
+       topUpdText.textContent=d.appCurrent&&d.appCurrent!=='dev'?'v'+d.appCurrent+' ✓':t('Up to date','Atualizado');
+       topUpdBtn.title=t('Six Apples is up to date — click to check again','Six Apples atualizado — clique para verificar novamente');
+     }
+   }
+   if(!prefsBtn||!prefsVer||!prefsStatus)return;
    prefsVer.textContent='Six Apples'+(d.appCurrent&&d.appCurrent!=='dev'?' v'+d.appCurrent:d.appCurrent?' ('+d.appCurrent+')':'');
    if(d.app){
      prefsStatus.textContent=t('New update available: v','Nova versão disponível: v')+d.app;
@@ -46,30 +70,33 @@
      prefsBtn.textContent=t('Check for update','Verificar atualização');
    }
  }
- if(prefsBtn){
-   prefsBtn.onclick=async()=>{
-     const cur=lastAppData||{};
-     if(cur.app){act('app');return;}
-     if(!cur.managed){
-       toast(t('Local dev checkout updates via build/publish; installed users receive updates automatically.','Cópia local de dev; usuários com o instalador recebem atualizações automáticas.'),'warn');
-       return;
-     }
-     prefsBtn.disabled=true;
-     if(prefsStatus)prefsStatus.textContent=t('Checking GitHub…','Verificando no GitHub…');
-     try{
-       await post('/api/essentials',{action:'app-check'});
-       await new Promise(r=>setTimeout(r,1800));
-       last='';
-       await load();
-       if(lastAppData?.app)toast(t('New update found: v','Nova atualização encontrada: v')+lastAppData.app,'ok');
-       else if(lastAppData?.appError)toast(t('Could not check GitHub updates: ','Não foi possível consultar o GitHub: ')+lastAppData.appError,'err');
-       else toast(t('Six Apples is already up to date!','Seu Six Apples já está na última versão!'),'ok');
-     }catch(e){
-       toast(e.message,'err');
-       prefsBtn.disabled=false;
-     }
-   };
+ async function handleLauncherUpdateClick(){
+   const cur=lastAppData||{};
+   if(cur.app){act('app');return;}
+   if(!cur.managed){
+     toast(t('Local dev checkout updates via build/publish; installed users receive updates automatically.','Cópia local de dev; usuários com o instalador recebem atualizações automáticas.'),'warn');
+     return;
+   }
+   if(prefsBtn)prefsBtn.disabled=true;
+   if(topUpdBtn){topUpdBtn.disabled=true;topUpdBtn.classList.add('is-checking');}
+   if(prefsStatus)prefsStatus.textContent=t('Checking GitHub…','Verificando no GitHub…');
+   if(topUpdText)topUpdText.textContent=t('Checking…','Verificando…');
+   try{
+     await post('/api/essentials',{action:'app-check'});
+     await new Promise(r=>setTimeout(r,1800));
+     last='';
+     await load();
+     if(lastAppData?.app)toast(t('New update found: v','Nova atualização encontrada: v')+lastAppData.app,'ok');
+     else if(lastAppData?.appError)toast(t('Could not check GitHub updates: ','Não foi possível consultar o GitHub: ')+lastAppData.appError,'err');
+     else toast(t('Six Apples is already up to date!','Seu Six Apples já está na última versão!'),'ok');
+   }catch(e){
+     toast(e.message,'err');
+     if(prefsBtn)prefsBtn.disabled=false;
+     if(topUpdBtn){topUpdBtn.disabled=false;topUpdBtn.classList.remove('is-checking');}
+   }
  }
+ if(prefsBtn)prefsBtn.onclick=handleLauncherUpdateClick;
+ if(topUpdBtn)topUpdBtn.onclick=handleLauncherUpdateClick;
  async function act(action,body={},path='/api/essentials'){
    if(busy)return;
    busy=true;panel.inert=true;
@@ -101,12 +128,10 @@
      syncPrefsApp(d);
      updatePlayButtons();
      if(state.offlineBuild)document.getElementById('btnPlayOnline').hidden=true;
-     const count=builds.length+d.mods.length+d.items.filter(x=>x.update).length+Number(!!d.app);
+     const count=builds.length+d.mods.length+d.items.filter(x=>x.update).length;
      badge.hidden=!count;
-     badge.dataset.appUpdate=d.app||'';
-     badge.textContent=d.app
-       ?(t('Update Six Apples v','Atualizar Six Apples v')+d.app+(count>1?' (+'+(count-1)+')':''))
-       :(t('Updates','Atualizações')+' · '+count);
+     badge.dataset.appUpdate='';
+     badge.textContent=t('Updates','Atualizações')+' · '+count;
      if(d.app&&notifiedApp!==d.app){
        notifiedApp=d.app;
        toast(t('New Six Apples update available: v','Nova atualização do Six Apples disponível: v')+d.app+t(' — click Update at the top!',' — clique em Atualizar no topo!'),'ok');
@@ -163,7 +188,7 @@
        tabs=panel.querySelector('#nativeTabs'),section=panel.querySelector('#nativeSection'),
        search=panel.querySelector('#nativeSearch'),allBox=panel.querySelector('#nativeAll'),
        badge=panel.querySelector('#nativeBadge'),hint=panel.querySelector('#nativeHint');
- const t=(en,pt)=>document.documentElement.lang.startsWith('pt')?pt:en;
+ const t=(en,pt)=>window.haruTr?window.haruTr(en,pt):(document.documentElement.lang.startsWith('pt')?pt:en);
  let rows=[],info=null,build='',tab='Graphics',sectionName='',busy=false,signature='';
  const visible=()=>!document.hidden&&document.querySelector('#view-graphics').classList.contains('active');
  function status(){

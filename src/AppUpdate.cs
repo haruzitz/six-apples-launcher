@@ -77,7 +77,7 @@ namespace HaruLauncher
                 if(new Version(version)<=current){Available="";return;}
                 Available=version;
                 if(!install || form==null || form.IsDisposed)return;
-                bool en=Convert.ToString(Config.Get("ui.language","en"))=="en";
+                bool en=!Convert.ToString(Config.Get("ui.language","en")).StartsWith("pt",StringComparison.OrdinalIgnoreCase);
                 bool ok=(bool)form.Invoke(new Func<bool>(delegate {
                     return MessageBox.Show(form,(en?"Download and install Six Apples ":"Baixar e instalar o Six Apples ")+version+
                         (en?"? Finish any downloads first. Six Apples will close.":"? Termine os downloads antes. O Six Apples será fechado."),
@@ -103,7 +103,7 @@ namespace HaruLauncher
                 Failed=true;
                 LastError=ex.Message;
                 if(install && form!=null && !form.IsDisposed) {
-                    MessageBox.Show((Convert.ToString(Config.Get("ui.language","en"))=="en" ? "Update unavailable. Close the game and try again later.\n" : "Atualização indisponível. Feche o jogo e tente novamente.\n")+ex.Message,"Six Apples");
+                    MessageBox.Show((!Convert.ToString(Config.Get("ui.language","en")).StartsWith("pt",StringComparison.OrdinalIgnoreCase) ? "Update unavailable. Close the game and try again later.\n" : "Atualização indisponível. Feche o jogo e tente novamente.\n")+ex.Message,"Six Apples");
                 }
             } finally {
                 Checking=false;

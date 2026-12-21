@@ -13,6 +13,7 @@ $sources = @(
   "$src\Downloads.cs",
   "$src\Mods.cs",
   "$src\SixMods.cs",
+  "$src\ViexMods.cs",
   "$src\Saves.cs",
   "$src\Settings.cs",
   "$src\Optimizer.cs",

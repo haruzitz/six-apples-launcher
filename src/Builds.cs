@@ -57,7 +57,7 @@ namespace HaruLauncher
             }
             if (Kelvaroq.IsIsolatedTestRoot() && Environment.GetEnvironmentVariable("HARU_TEST_ALLOW_HOST_GAME") == "1")
                 return;
-            foreach (string name in new[] { "clancy", "clancy-launcher", "larp", "vodka", "vodka-launcher", "kovak", "tequila", "MiniXS", "whiskey-hybrid", "whiskey-hybrid-compat", "Kelvaroq", "kelvaroq", "kelvaroq-cli", "kelvaroq-engine", "kelvaroq-watch", "victory-amd", "victory", "victory-bogdy", "darner", "mothercore", "leila", "miranda", "luna", "mandy", "oceandrive", "jaxe", "vesper", "shadder", "bandaid", "dagorhir", "vividia", "kaixabank", VodkaId })
+            foreach (string name in new[] { "clancy", "clancy-launcher", "larp", "vodka", "vodka-launcher", "corote", "kovak", "tequila", "MiniXS", "whiskey-hybrid", "whiskey-hybrid-compat", "Kelvaroq", "kelvaroq", "kelvaroq-cli", "kelvaroq-engine", "kelvaroq-watch", "victory-amd", "victory", "victory-bogdy", "darner", "mothercore", "leila", "miranda", "luna", "mandy", "oceandrive", "jaxe", "vesper", "shadder", "bandaid", "dagorhir", "vividia", "kaixabank", VodkaId })
                 foreach (var game in Process.GetProcessesByName(name))
                     using (game)
                         if (!game.HasExited) throw new IOException("Feche o jogo antes de continuar (" + game.ProcessName + " · PID " + game.Id + ").");
@@ -547,7 +547,9 @@ namespace HaruLauncher
                 return !string.IsNullOrEmpty(found) && File.Exists(found);
             }
             string exe = Optimizer.FindGameExecutable(buildId);
-            return !string.IsNullOrEmpty(exe) && string.Equals(Path.GetFileName(exe), "vodka.exe", StringComparison.OrdinalIgnoreCase);
+            string exeLeaf = string.IsNullOrEmpty(exe) ? "" : Path.GetFileName(exe);
+            return string.Equals(exeLeaf, "vodka.exe", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(exeLeaf, "corote.exe", StringComparison.OrdinalIgnoreCase);
         }
 
         private static string ResolveExePath(string buildId, string exeOrDir)
@@ -662,7 +664,7 @@ namespace HaruLauncher
             if (leaf == "clancy.exe") return "CLANCY_";
             if (leaf == "kovak.exe") return "KOVAK_";
             if (leaf == "tequila.exe") return "TEQUILA_";
-            if (leaf == "vodka.exe" || leaf == "vodka-custom.exe" ||
+            if (leaf == "vodka.exe" || leaf == "corote.exe" || leaf == "vodka-custom.exe" ||
                 leaf == "whiskey-hybrid.exe" || leaf == "whiskey-hybrid-compat.exe" ||
                 leaf == "minixs.exe" || leaf == "larp.exe" || leaf == "larp-amd.exe" || leaf == "larp-xmem.exe")
                 return "LARP_";
@@ -736,7 +738,7 @@ namespace HaruLauncher
             if (!string.IsNullOrEmpty(exePath))
             {
                 string leaf = Path.GetFileName(exePath).ToLowerInvariant();
-                if (leaf == "clancy.exe" || leaf == "vodka.exe" || leaf == "kovak.exe" || leaf == "tequila.exe" ||
+                if (leaf == "clancy.exe" || leaf == "vodka.exe" || leaf == "corote.exe" || leaf == "kovak.exe" || leaf == "tequila.exe" ||
                     leaf == "whiskey-hybrid.exe" || leaf == "whiskey-hybrid-compat.exe" ||
                     leaf == "larp.exe" || leaf == "larp-amd.exe" || leaf == "larp-xmem.exe" || leaf == "minixs.exe")
                     return true;
@@ -1859,9 +1861,11 @@ namespace HaruLauncher
             bool isBogdyPrefix = string.Equals(pfx, "BOGDY_", StringComparison.OrdinalIgnoreCase);
             string profileLeaf = Path.GetFileName((profile ?? "").TrimEnd('\\')) ?? "";
             bool isRdnaFork = profileLeaf.IndexOf("rdna", StringComparison.OrdinalIgnoreCase) >= 0;
+            string exeName = Path.GetFileName(psi.FileName);
             bool isStockVodka = !isExternalCustom && !isBogdyPrefix && !isRdnaFork &&
                 string.Equals(pfx, "LARP_", StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(Path.GetFileName(psi.FileName), "vodka.exe", StringComparison.OrdinalIgnoreCase);
+                (string.Equals(exeName, "vodka.exe", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(exeName, "corote.exe", StringComparison.OrdinalIgnoreCase));
 
             string name = Json.Str(Json.PathGetRaw(hardware, "gpu.name"), "");
             int mb = Json.Int(Json.PathGetRaw(hardware, "gpu.vramMb"), 0);
@@ -1958,6 +1962,13 @@ namespace HaruLauncher
                 })
                 {
                     env.Remove(pfx + k);
+                }
+                if (string.Equals(exeName, "corote.exe", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(pfx + "LAZY_PIPELINES")))
+                        env[pfx + "LAZY_PIPELINES"] = "1";
+                    if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(pfx + "LAZY_DRAWN_REPLAY")))
+                        env[pfx + "LAZY_DRAWN_REPLAY"] = "1";
                 }
                 ApplyVodkaInputConflictGuardWithPrefix(env, bin, GameFolder(), pfx);
                 return;

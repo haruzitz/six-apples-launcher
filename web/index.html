@@ -67,6 +67,13 @@
     </div>
 
     <div class="topbar-actions">
+      <button type="button" class="top-pill update-pill" id="btnTopLauncherUpdate" title="Verificar atualização do Six Apples">
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+        <span id="topLauncherUpdateText">v…</span>
+      </button>
+
       <a id="discordCommunity" class="top-pill discord-pill" href="https://discord.gg/YRrU96Wbh9" target="_blank" rel="noopener noreferrer" title="Entrar no Discord do Six Apples">
         <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
           <path d="M20 11a8 8 0 0 1-8 8H9l-5 3 1-6a8 8 0 1 1 15-5Z"/>
@@ -75,12 +82,23 @@
         <span><strong>Discord</strong></span>
       </a>
 
-      <button type="button" class="top-pill lang-pill" id="btnLangToggle" title="Alternar idioma / Switch language">
-        <svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
-        </svg>
-        <b id="langPillCode">PT</b>
-      </button>
+      <div class="lang-picker-wrap">
+        <button type="button" class="top-pill lang-pill" id="btnLangToggle" title="Alternar idioma / Switch language" aria-haspopup="menu" aria-expanded="false">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+          </svg>
+          <b id="langPillCode">PT</b>
+        </button>
+        <div id="langMenu" class="lang-menu" role="menu" hidden>
+          <button type="button" class="lang-menu-item" role="menuitem" data-lang="pt-BR"><b>PT</b> Português (BR)</button>
+          <button type="button" class="lang-menu-item" role="menuitem" data-lang="en"><b>EN</b> English</button>
+          <button type="button" class="lang-menu-item" role="menuitem" data-lang="es"><b>ES</b> Español</button>
+          <button type="button" class="lang-menu-item" role="menuitem" data-lang="fr"><b>FR</b> Français</button>
+          <button type="button" class="lang-menu-item" role="menuitem" data-lang="de"><b>DE</b> Deutsch</button>
+          <button type="button" class="lang-menu-item" role="menuitem" data-lang="it"><b>IT</b> Italiano</button>
+          <button type="button" class="lang-menu-item" role="menuitem" data-lang="ru"><b>RU</b> Русский</button>
+        </div>
+      </div>
 
       <button class="outline-btn small" id="btnOpenMigrateTop" type="button" title="Trazer saves e shaders compilados de outro launcher ou port (ex.: Launcher do Rafa, VODKA)">⇄ Migrar</button>
       <button class="ghost-btn small" id="btnOpenFolder" title="Abrir pasta do launcher">Pasta</button>
@@ -95,8 +113,13 @@
         <label>Animações<input type="checkbox" id="motion" checked></label>
         <label>Modo econômico durante o jogo<input type="checkbox" id="gameModePref" checked></label>
         <label>Idioma<select id="launcherLanguage" class="select" aria-label="Idioma / Language">
-          <option value="pt-BR" selected>Português</option>
+          <option value="pt-BR" selected>Português (BR)</option>
           <option value="en">English</option>
+          <option value="es">Español</option>
+          <option value="fr">Français</option>
+          <option value="de">Deutsch</option>
+          <option value="it">Italiano</option>
+          <option value="ru">Русский</option>
         </select></label>
         <div class="prefs-update-box" id="prefsUpdateBox">
           <div>
@@ -241,7 +264,6 @@
         <div class="view-tools">
           <div class="source-tabs" role="tablist" aria-label="Filtrar builds por fonte">
             <button class="source-tab active" type="button" data-build-source="all" role="tab" aria-selected="true">Todas</button>
-            <button class="source-tab" type="button" data-build-source="buildwatch" role="tab" aria-selected="false">BuildWatch</button>
             <button class="source-tab" type="button" data-build-source="portwatch" role="tab" aria-selected="false">PortWatch</button>
             <button class="source-tab" type="button" data-build-source="activity" role="tab" aria-selected="false">actiVIty</button>
             <button class="source-tab" type="button" data-build-source="haru" role="tab" aria-selected="false">Destaques Six Apples</button>
@@ -276,7 +298,7 @@
       <div class="view-head">
         <div>
           <h2>Catálogo de mods</h2>
-          <p class="muted" id="modSources">GTA6-Mods.fr (Principal) &amp; PortWatch VI · instalação integrada</p>
+          <p class="muted" id="modSources">GTA6-Mods.fr (Principal), VIEX &amp; PortWatch VI · instalação integrada</p>
         </div>
         <div class="view-tools">
           <button class="primary-btn small" id="btnImportModCatalog" type="button">+ Adicionar mod</button>
@@ -287,6 +309,7 @@
 
       <div id="modSourcePills" class="mod-source-pills" role="tablist" aria-label="Fontes de mods">
         <button type="button" class="source-pill active" data-source="sixmods">★ GTA6-Mods.fr <small id="pillCountSixmods"></small></button>
+        <button type="button" class="source-pill" data-source="viex">VIEX <small id="pillCountViex"></small></button>
         <button type="button" class="source-pill" data-source="">Todas as fontes <small id="pillCountAll"></small></button>
         <button type="button" class="source-pill" data-source="pw">PortWatch VI <small id="pillCountPw"></small></button>
       </div>
@@ -296,6 +319,7 @@
           <input id="modFilterSearch" class="text-input" type="search" placeholder="Nome, repositório ou autor" aria-label="Buscar mods por nome, repositório ou autor" />
           <select id="modFilterSource" class="select" aria-label="Filtrar fonte">
             <option value="sixmods" selected>GTA6-Mods.fr (Principal)</option>
+            <option value="viex">VIEX (viex.fun)</option>
             <option value="">Todas as fontes</option>
             <option value="pw">PortWatch VI</option>
           </select>
