@@ -1928,12 +1928,9 @@ function renderMods() {
     btn.onclick = (e) => {
       e.stopPropagation();
       const id = btn.getAttribute('data-id');
-      confirmDialog('Remover mod', 'Remover "' + id + '" de todos os ports? Uma cópia de segurança fica salva em backups/mods-removed.', async () => {
-        const res = await api('/api/local-mods/remove', { method: 'POST', body: { id: id } });
-        toast(res.ok ? res.message : (res.error || 'Falha.'), res.ok ? 'ok' : 'err');
-        loadMods();
-        loadLocalMods();
-      });
+      const mObj = (state.mods || []).find(m => String(m.id).toLowerCase() === String(id).toLowerCase()) ||
+        (state.localMods || []).find(m => String(m.id).toLowerCase() === String(id).toLowerCase());
+      removeModWithProgress(id, mObj ? mObj.name : id);
     };
   });
 }
@@ -2224,11 +2221,8 @@ function renderLocalMods() {
   grid.querySelectorAll('.js-local-remove').forEach(btn => {
     btn.onclick = () => {
       const id = btn.getAttribute('data-id');
-      confirmDialog('Remover mod', 'Remover "' + id + '" de todos os ports? O conteúdo fica guardado em backups/mods-removed.', async () => {
-        const res = await api('/api/local-mods/remove', { method: 'POST', body: { id: id } });
-        toast(res.ok ? res.message : (res.error || 'Falha ao remover.'), res.ok ? 'ok' : 'err');
-        loadLocalMods();
-      });
+      const mObj = (state.localMods || []).find(m => String(m.id).toLowerCase() === String(id).toLowerCase());
+      removeModWithProgress(id, mObj ? mObj.name : id);
     };
   });
   grid.querySelectorAll('.js-local-open').forEach(btn => {
@@ -2237,6 +2231,104 @@ function renderLocalMods() {
       if (!res.ok) toast(res.error || 'Nao foi possivel abrir.', 'err');
     };
   });
+}
+
+let _removePollTimer = null;
+function removeModWithProgress(id, displayName) {
+  const label = displayName || id;
+  confirmDialog(
+    tr('Remove mod permanently', 'Remover mod sem rastros'),
+    tr('Permanently delete "', 'Remover "') + label +
+      tr('" from all ports and clean all residual files/folders? No trace will be left behind.', '" permanentemente de todos os ports e limpar todos os arquivos/pastas residuais? Nenhum rastro será deixado para trás.'),
+    async () => {
+      const modal = document.getElementById('modRemoveModal');
+      const titleEl = document.getElementById('modRemoveTitle');
+      const phaseEl = document.getElementById('modRemovePhase');
+      const barEl = document.getElementById('modRemoveBar');
+      const pctEl = document.getElementById('modRemovePct');
+      const metaEl = document.getElementById('modRemoveMeta');
+      const logEl = document.getElementById('modRemoveLog');
+      const sumEl = document.getElementById('modRemoveSummary');
+      const closeBtn = document.getElementById('modRemoveClose');
+
+      if (!modal) {
+        const res = await api('/api/local-mods/remove', { method: 'POST', body: { id } });
+        toast(res.ok ? res.message : (res.error || 'Falha ao remover.'), res.ok ? 'ok' : 'err');
+        loadMods();
+        loadLocalMods();
+        return;
+      }
+
+      if (_removePollTimer) { clearTimeout(_removePollTimer); _removePollTimer = null; }
+      titleEl.textContent = tr('Removing ', 'Removendo ') + label + '…';
+      phaseEl.textContent = tr('Preparing cleanup…', 'Preparando limpeza…');
+      barEl.style.width = '8%';
+      pctEl.textContent = '8%';
+      metaEl.textContent = '';
+      logEl.innerHTML = '';
+      sumEl.hidden = true;
+      sumEl.innerHTML = '';
+      closeBtn.disabled = true;
+      closeBtn.onclick = () => modal.classList.add('hidden');
+      modal.classList.remove('hidden');
+
+      let start;
+      try {
+        start = await api('/api/local-mods/remove-start', { method: 'POST', body: { id } });
+      } catch (e) {
+        phaseEl.textContent = e.message || 'Erro ao iniciar remoção.';
+        closeBtn.disabled = false;
+        return;
+      }
+      if (!start || !start.ok || !start.taskId) {
+        phaseEl.textContent = (start && start.error) || tr('Could not start removal.', 'Não foi possível iniciar a remoção.');
+        closeBtn.disabled = false;
+        return;
+      }
+
+      const taskId = start.taskId;
+      const poll = async () => {
+        try {
+          const st = await api('/api/local-mods/remove-status?task=' + encodeURIComponent(taskId));
+          const pct = Math.max(0, Math.min(100, Math.round(st.percent || 0)));
+          barEl.style.width = Math.max(6, pct) + '%';
+          pctEl.textContent = pct + '%';
+          phaseEl.textContent = st.message || st.phase || '';
+          if (Array.isArray(st.logs)) {
+            logEl.innerHTML = st.logs.map(line => '<div>• ' + esc(line) + '</div>').join('');
+            logEl.scrollTop = logEl.scrollHeight;
+          }
+          if (st.done) {
+            closeBtn.disabled = false;
+            const freed = Number(st.freedBytes || 0);
+            metaEl.textContent = freed > 0 ? bytes(freed) : '';
+            if (st.ok) {
+              const locked = Array.isArray(st.lockedItems) ? st.lockedItems : [];
+              titleEl.textContent = tr('Mod removed cleanly!', 'Mod removido sem rastros!');
+              sumEl.hidden = false;
+              sumEl.innerHTML = '<strong>✓ ' + esc(st.summary || st.message) + '</strong>' +
+                (locked.length ? '<br><small class="muted">' + esc(locked.slice(0, 5).join(', ')) + '</small>' : '');
+              toast(st.summary || tr('Mod removed cleanly!', 'Mod removido sem rastros!'), locked.length ? 'warn' : 'ok');
+            } else {
+              titleEl.textContent = tr('Removal failed', 'Falha na remoção');
+              sumEl.hidden = false;
+              sumEl.innerHTML = '<strong>' + esc(st.error || 'Erro desconhecido') + '</strong>';
+              toast(st.error || tr('Removal failed.', 'Falha ao remover.'), 'err');
+            }
+            loadMods();
+            loadLocalMods();
+            renderHeroShowcase();
+            return;
+          }
+          _removePollTimer = setTimeout(poll, 200);
+        } catch (e) {
+          closeBtn.disabled = false;
+          phaseEl.textContent = e.message || 'Erro ao consultar progresso.';
+        }
+      };
+      poll();
+    }
+  );
 }
 
 const btnCheckModUpdates = document.getElementById('btnCheckModUpdates');

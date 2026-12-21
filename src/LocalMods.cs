@@ -319,7 +319,463 @@ namespace HaruLauncher
             }
         }
 
-        public static Dictionary<string, object> Remove(string id)
+        private static readonly object RemoveTasksLock = new object();
+        private static readonly Dictionary<string, Dictionary<string, object>> RemoveTasks =
+            new Dictionary<string, Dictionary<string, object>>(StringComparer.OrdinalIgnoreCase);
+
+        private static readonly HashSet<string> SharedRuntimeStems = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "vise_core", "vise-luau", "vise-menu", "vise-mnk", "vise-textures", "vise-vfs",
+            "dinput8", "dxgi", "uikit", "local_achievements", "discord_rpc", "vicecrash",
+            "six_apples_trainer", "bogdymenu", "gtm_host", "nvngx_dlss", "nvngx_dlssg",
+            "libxess", "amd_fidelityfx_dx12", "amd_fidelityfx_vk"
+        };
+
+        private static readonly HashSet<string> GenericContainerDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "bin", "mods", "plugins", "scripts", "data", ".data", ".disabled", "stream",
+            "textures", "fonts", "locales", "lib", "packs", "catalog", "Local-interactives",
+            "six_apples_trainer", "BogdyMenu", "haru-tradutor", "common", "assets", "config",
+            "configs", "audio", "sounds", "ui", "hud", "docs", "licenses", "payload", "src", "out"
+        };
+
+        private static readonly string[] SidecarSuffixes = new string[]
+        {
+            ".ini", ".log", ".toml", ".json", ".txt", ".cfg", ".bin", ".db", ".db-shm", ".db-wal",
+            ".bak", ".old", ".tmp", "_", "-"
+        };
+
+        private class ModTraceSignature
+        {
+            public HashSet<string> Stems = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            public HashSet<string> TopDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            public HashSet<string> RelPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            public HashSet<string> Tokens = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            public int SixModsId;
+        }
+
+        private static bool IsSafeTraceStem(string stem)
+        {
+            string s = (stem ?? "").Trim();
+            if (s.Length < 4) return false;
+            if (SharedRuntimeStems.Contains(s)) return false;
+            if (GenericContainerDirs.Contains(s)) return false;
+            return true;
+        }
+
+        private static string SafeRelativePath(string root, string full)
+        {
+            string r = root.TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
+            if (!full.StartsWith(r, StringComparison.OrdinalIgnoreCase)) return "";
+            return full.Substring(r.Length).Replace('\\', '/');
+        }
+
+        private static ModTraceSignature CollectModTraceSignature(Dictionary<string, object> entry, string modDir)
+        {
+            ModTraceSignature sig = new ModTraceSignature();
+            string id = Json.Str(Json.Opt(entry, "id"), "").Trim();
+            string name = Json.Str(Json.Opt(entry, "name"), "").Trim();
+            sig.SixModsId = Json.Int(Json.Opt(entry, "sixmodsId"), 0);
+
+            if (id.Length >= 4)
+            {
+                sig.Tokens.Add(id);
+                string stripped = id;
+                if (stripped.StartsWith("gm-", StringComparison.OrdinalIgnoreCase) ||
+                    stripped.StartsWith("vx-", StringComparison.OrdinalIgnoreCase))
+                    stripped = stripped.Substring(3);
+                if (stripped.Length >= 4) sig.Tokens.Add(stripped);
+            }
+            if (name.Length >= 5)
+            {
+                string slug = HaruLauncher.Catalog.Slug(name);
+                if (slug.Length >= 5 && !GenericContainerDirs.Contains(slug))
+                    sig.Tokens.Add(slug);
+            }
+
+            if (string.IsNullOrEmpty(modDir) || !Directory.Exists(modDir))
+                return sig;
+
+            string payload = Path.Combine(modDir, "payload");
+            string scanRoot = Directory.Exists(payload) ? LiveSync.UnwrapPayloadRoot(payload) : modDir;
+            if (!Directory.Exists(scanRoot)) return sig;
+
+            try
+            {
+                foreach (string file in Directory.GetFiles(scanRoot, "*", SearchOption.AllDirectories))
+                {
+                    string rel = SafeRelativePath(scanRoot, file);
+                    if (rel.Length == 0) continue;
+                    string leaf = Path.GetFileName(file);
+                    if (string.Equals(leaf, "mod.json", StringComparison.OrdinalIgnoreCase)) continue;
+
+                    sig.RelPaths.Add(rel);
+                    string ext = (Path.GetExtension(file) ?? "").ToLowerInvariant();
+                    if (ext == ".asi" || ext == ".dll" || ext == ".luau" || ext == ".exe")
+                    {
+                        string stem = Path.GetFileNameWithoutExtension(file);
+                        if (IsSafeTraceStem(stem))
+                            sig.Stems.Add(stem);
+                    }
+
+                    // Also track relative paths stripped of leading bin/, mods/, plugins/, scripts/
+                    string relLow = rel.ToLowerInvariant();
+                    foreach (string pfx in new string[] { "bin/mods/", "bin/plugins/", "bin/scripts/", "mods/", "plugins/", "scripts/" })
+                    {
+                        if (relLow.StartsWith(pfx))
+                        {
+                            string inner = rel.Substring(pfx.Length);
+                            if (inner.Length > 0) sig.RelPaths.Add(inner);
+                            int slash = inner.IndexOf('/');
+                            if (slash > 0)
+                            {
+                                string innerDir = inner.Substring(0, slash);
+                                if (innerDir.Length >= 3 && !GenericContainerDirs.Contains(innerDir))
+                                    sig.TopDirs.Add(innerDir);
+                            }
+                            break;
+                        }
+                    }
+                }
+
+                foreach (string dir in Directory.GetDirectories(scanRoot))
+                {
+                    string dName = Path.GetFileName(dir);
+                    if (string.IsNullOrEmpty(dName)) continue;
+                    if (string.Equals(dName, "mods", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(dName, "plugins", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(dName, "scripts", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(dName, "bin", StringComparison.OrdinalIgnoreCase))
+                    {
+                        foreach (string sub in Directory.GetDirectories(dir))
+                        {
+                            string sName = Path.GetFileName(sub);
+                            if (!string.IsNullOrEmpty(sName) && sName.Length >= 3 && !GenericContainerDirs.Contains(sName))
+                                sig.TopDirs.Add(sName);
+                        }
+                    }
+                    else if (dName.Length >= 3 && !GenericContainerDirs.Contains(dName))
+                    {
+                        sig.TopDirs.Add(dName);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Write("localmods.trace", id + " -> " + ex.Message);
+            }
+
+            return sig;
+        }
+
+        private static HashSet<string> CollectActiveModProtection(string excludingId)
+        {
+            HashSet<string> prot = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string s in SharedRuntimeStems) prot.Add(s);
+            foreach (string g in GenericContainerDirs) prot.Add(g);
+
+            foreach (Dictionary<string, object> other in List())
+            {
+                string oid = Json.Str(Json.Opt(other, "id"), "");
+                if (string.Equals(oid, excludingId, StringComparison.OrdinalIgnoreCase)) continue;
+                string opath = Json.Str(Json.Opt(other, "path"), "");
+                if (string.IsNullOrEmpty(opath) || !Directory.Exists(opath)) continue;
+                ModTraceSignature osig = CollectModTraceSignature(other, opath);
+                foreach (string st in osig.Stems) prot.Add(st);
+                foreach (string td in osig.TopDirs) prot.Add(td);
+                foreach (string rp in osig.RelPaths)
+                {
+                    prot.Add(rp);
+                    prot.Add(Path.GetFileName(rp));
+                }
+            }
+            return prot;
+        }
+
+        private static bool MatchesSidecarStem(string fileName, HashSet<string> stems, HashSet<string> protectedNames)
+        {
+            if (string.IsNullOrEmpty(fileName)) return false;
+            if (protectedNames.Contains(fileName)) return false;
+            string stemOnly = Path.GetFileNameWithoutExtension(fileName);
+            if (protectedNames.Contains(stemOnly)) return false;
+
+            foreach (string stem in stems)
+            {
+                if (protectedNames.Contains(stem)) continue;
+                if (string.Equals(stemOnly, stem, StringComparison.OrdinalIgnoreCase))
+                    return true;
+                if (fileName.StartsWith(stem, StringComparison.OrdinalIgnoreCase) && fileName.Length > stem.Length)
+                {
+                    string rest = fileName.Substring(stem.Length);
+                    foreach (string sfx in SidecarSuffixes)
+                    {
+                        if (rest.StartsWith(sfx, StringComparison.OrdinalIgnoreCase))
+                            return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private static long DeleteDirectoryTally(string dir, out int filesDeleted, out int dirsDeleted, List<string> lockedItems)
+        {
+            filesDeleted = 0;
+            dirsDeleted = 0;
+            long freed = 0;
+            if (!Directory.Exists(dir)) return 0;
+
+            try
+            {
+                foreach (string f in Directory.GetFiles(dir, "*", SearchOption.AllDirectories))
+                {
+                    try
+                    {
+                        long len = new FileInfo(f).Length;
+                        File.SetAttributes(f, FileAttributes.Normal);
+                        File.Delete(f);
+                        filesDeleted++;
+                        freed += len;
+                    }
+                    catch (Exception ex)
+                    {
+                        if (lockedItems != null) lockedItems.Add(Path.GetFileName(f) + " (" + ex.Message + ")");
+                    }
+                }
+            }
+            catch { }
+
+            try
+            {
+                string[] subdirs = Directory.GetDirectories(dir, "*", SearchOption.AllDirectories);
+                Array.Sort(subdirs, delegate(string a, string b) { return b.Length.CompareTo(a.Length); });
+                foreach (string sd in subdirs)
+                {
+                    try
+                    {
+                        if (Directory.GetFileSystemEntries(sd).Length == 0)
+                        {
+                            Directory.Delete(sd, false);
+                            dirsDeleted++;
+                        }
+                    }
+                    catch { }
+                }
+                if (Directory.Exists(dir) && Directory.GetFileSystemEntries(dir).Length == 0)
+                {
+                    Directory.Delete(dir, false);
+                    dirsDeleted++;
+                }
+            }
+            catch (Exception ex)
+            {
+                if (lockedItems != null) lockedItems.Add(Path.GetFileName(dir) + " (" + ex.Message + ")");
+            }
+            return freed;
+        }
+
+        private static void CleanEmptyDirsRecursive(string root, ref int dirsRemoved)
+        {
+            if (!Directory.Exists(root)) return;
+            try
+            {
+                foreach (string sub in Directory.GetDirectories(root))
+                {
+                    string name = Path.GetFileName(sub);
+                    CleanEmptyDirsRecursive(sub, ref dirsRemoved);
+                    if (string.Equals(name, ".data", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(name, ".disabled", StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    try
+                    {
+                        if (Directory.Exists(sub) && Directory.GetFileSystemEntries(sub).Length == 0)
+                        {
+                            Directory.Delete(sub, false);
+                            dirsRemoved++;
+                        }
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+        }
+
+        private static void PurgeModTracesInBuild(
+            string buildDir,
+            ModTraceSignature sig,
+            HashSet<string> protectedNames,
+            out int filesRemoved,
+            out int dirsRemoved,
+            out long freedBytes,
+            List<string> lockedItems)
+        {
+            filesRemoved = 0;
+            dirsRemoved = 0;
+            freedBytes = 0;
+
+            string[] scanDirs = new string[]
+            {
+                Path.Combine(buildDir, "bin", "mods"),
+                Path.Combine(buildDir, "bin", "plugins"),
+                Path.Combine(buildDir, "bin", "scripts"),
+                Path.Combine(buildDir, "mods")
+            };
+
+            foreach (string root in scanDirs)
+            {
+                if (!Directory.Exists(root)) continue;
+
+                // 1. Delete exact relative payload paths if still left behind
+                foreach (string rel in sig.RelPaths)
+                {
+                    if (protectedNames.Contains(rel)) continue;
+                    string leaf = Path.GetFileName(rel);
+                    if (protectedNames.Contains(leaf)) continue;
+                    string target = Path.Combine(root, rel.Replace('/', '\\'));
+                    if (File.Exists(target))
+                    {
+                        try
+                        {
+                            long len = new FileInfo(target).Length;
+                            File.SetAttributes(target, FileAttributes.Normal);
+                            File.Delete(target);
+                            filesRemoved++;
+                            freedBytes += len;
+                        }
+                        catch (Exception ex)
+                        {
+                            lockedItems.Add(Path.GetFileName(target) + " (" + ex.Message + ")");
+                        }
+                    }
+                }
+
+                // 2. Delete matching top-level mod subdirectories
+                try
+                {
+                    foreach (string sub in Directory.GetDirectories(root))
+                    {
+                        string dName = Path.GetFileName(sub);
+                        if (string.IsNullOrEmpty(dName) || GenericContainerDirs.Contains(dName)) continue;
+                        if (protectedNames.Contains(dName)) continue;
+                        if (sig.TopDirs.Contains(dName) || sig.Stems.Contains(dName))
+                        {
+                            int df, dd;
+                            freedBytes += DeleteDirectoryTally(sub, out df, out dd, lockedItems);
+                            filesRemoved += df;
+                            dirsRemoved += dd;
+                        }
+                    }
+                }
+                catch { }
+
+                // 3. Delete matching runtime sidecar files (.ini, .log, .json, .txt, etc.)
+                try
+                {
+                    foreach (string f in Directory.GetFiles(root))
+                    {
+                        string leaf = Path.GetFileName(f);
+                        if (leaf.StartsWith("haru-managed", StringComparison.OrdinalIgnoreCase)) continue;
+                        if (MatchesSidecarStem(leaf, sig.Stems, protectedNames))
+                        {
+                            try
+                            {
+                                long len = new FileInfo(f).Length;
+                                File.SetAttributes(f, FileAttributes.Normal);
+                                File.Delete(f);
+                                filesRemoved++;
+                                freedBytes += len;
+                            }
+                            catch (Exception ex)
+                            {
+                                lockedItems.Add(leaf + " (" + ex.Message + ")");
+                            }
+                        }
+                    }
+                }
+                catch { }
+
+                // 4. Clean empty subdirectories left behind
+                CleanEmptyDirsRecursive(root, ref dirsRemoved);
+            }
+        }
+
+        private static long PurgeBackupAndCacheTraces(ModTraceSignature sig, out int filesRemoved, out int dirsRemoved, List<string> lockedItems)
+        {
+            filesRemoved = 0;
+            dirsRemoved = 0;
+            long freed = 0;
+
+            string[] backupRoots = new string[]
+            {
+                Workspace.RemovedRoot,
+                Path.Combine(Paths.Backups, "mods-updated")
+            };
+            foreach (string broot in backupRoots)
+            {
+                if (!Directory.Exists(broot)) continue;
+                try
+                {
+                    foreach (string dir in Directory.GetDirectories(broot))
+                    {
+                        string name = Path.GetFileName(dir);
+                        bool match = false;
+                        foreach (string tok in sig.Tokens)
+                        {
+                            if (name.StartsWith(tok + "-", StringComparison.OrdinalIgnoreCase) ||
+                                string.Equals(name, tok, StringComparison.OrdinalIgnoreCase))
+                            {
+                                match = true;
+                                break;
+                            }
+                        }
+                        if (!match) continue;
+                        int df, dd;
+                        freed += DeleteDirectoryTally(dir, out df, out dd, lockedItems);
+                        filesRemoved += df;
+                        dirsRemoved += dd;
+                    }
+                }
+                catch { }
+            }
+
+            if (Directory.Exists(Paths.Cache))
+            {
+                try
+                {
+                    foreach (string f in Directory.GetFiles(Paths.Cache))
+                    {
+                        string name = Path.GetFileName(f);
+                        bool match = false;
+                        if (sig.SixModsId > 0 && name.StartsWith("sixmods-" + sig.SixModsId + "-", StringComparison.OrdinalIgnoreCase))
+                            match = true;
+                        if (!match)
+                        {
+                            foreach (string tok in sig.Tokens)
+                            {
+                                if (name.StartsWith("mod-" + tok + "-", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    match = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (!match) continue;
+                        try
+                        {
+                            long len = new FileInfo(f).Length;
+                            File.Delete(f);
+                            filesRemoved++;
+                            freed += len;
+                        }
+                        catch { }
+                    }
+                }
+                catch { }
+            }
+
+            return freed;
+        }
+
+        private static Dictionary<string, object> ExecuteRemoveZeroTrace(string id, Action<string, int, string> onProgress)
         {
             lock (Updates.FilesLock)
             {
@@ -331,51 +787,246 @@ namespace HaruLauncher
                     if (colon >= 0) id = id.Substring(colon + 1);
                 }
 
+                Dictionary<string, object> targetEntry = null;
                 foreach (Dictionary<string, object> entry in List())
                 {
-                    if (!string.Equals(Json.Str(Json.Opt(entry, "id"), ""), id, StringComparison.OrdinalIgnoreCase)) continue;
-
-                    string path = Json.Str(Json.Opt(entry, "path"), "");
-                    bool isCatalog = Json.Str(Json.Opt(entry, "origin"), "") == "catalogo";
-                    try
+                    if (string.Equals(Json.Str(Json.Opt(entry, "id"), ""), id, StringComparison.OrdinalIgnoreCase))
                     {
-                        string trash = Path.Combine(Paths.Ensure(Workspace.RemovedRoot), id + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture));
-                        Paths.Ensure(trash);
-                        if (Directory.Exists(path))
-                        {
-                            Net.CopyDirectory(path, trash);
-                            Directory.Delete(path, true);
-                        }
-
-                        if (isCatalog)
-                        {
-                            List<Dictionary<string, object>> next = new List<Dictionary<string, object>>();
-                            foreach (Dictionary<string, object> m in Mods.Installed())
-                            {
-                                if (!string.Equals(Json.Str(Json.Opt(m, "id"), ""), id, StringComparison.OrdinalIgnoreCase))
-                                    next.Add(m);
-                            }
-                            Paths.Ensure(Paths.State);
-                            File.WriteAllText(Paths.InstalledModsFile, Json.Serialize(next));
-                        }
-
-                        LiveSync.SyncModsToAllBuilds("remove");
-
-                        result["ok"] = true;
-                        result["backup"] = trash;
-                        result["message"] = "Mod '" + Json.Str(Json.Opt(entry, "name"), id) + "' removido de todos os ports (backup salvo em mods-removed).";
-                        Log.Write("localmods.remove", id + " -> " + trash);
-                        return result;
-                    }
-                    catch (Exception ex)
-                    {
-                        result["error"] = ex.Message;
-                        return result;
+                        targetEntry = entry;
+                        break;
                     }
                 }
 
-                result["error"] = "Mod não encontrado.";
-                return result;
+                if (targetEntry == null)
+                {
+                    result["error"] = "Mod não encontrado.";
+                    return result;
+                }
+
+                string name = Json.Str(Json.Opt(targetEntry, "name"), id);
+                string path = Json.Str(Json.Opt(targetEntry, "path"), "");
+                int totalFiles = 0;
+                int totalDirs = 0;
+                long totalBytes = 0;
+                int cleanedPorts = 0;
+                List<string> lockedItems = new List<string>();
+
+                try
+                {
+                    if (onProgress != null) onProgress("scanning", 12, "Mapeando arquivos e rastros de '" + name + "'…");
+                    ModTraceSignature sig = CollectModTraceSignature(targetEntry, path);
+                    HashSet<string> protectedNames = CollectActiveModProtection(id);
+
+                    if (onProgress != null) onProgress("deleting-source", 28, "Apagando pasta principal do mod (sem deixar backup)…");
+                    if (!string.IsNullOrEmpty(path) && Directory.Exists(path))
+                    {
+                        int df, dd;
+                        totalBytes += DeleteDirectoryTally(path, out df, out dd, lockedItems);
+                        totalFiles += df;
+                        totalDirs += dd;
+                    }
+                    string disabledAlt = (!string.IsNullOrEmpty(path) && path.EndsWith(".disabled", StringComparison.OrdinalIgnoreCase))
+                        ? path.Substring(0, path.Length - 9)
+                        : (!string.IsNullOrEmpty(path) ? path + ".disabled" : "");
+                    if (!string.IsNullOrEmpty(disabledAlt) && Directory.Exists(disabledAlt))
+                    {
+                        int df, dd;
+                        totalBytes += DeleteDirectoryTally(disabledAlt, out df, out dd, lockedItems);
+                        totalFiles += df;
+                        totalDirs += dd;
+                    }
+
+                    // Remove from state/installed-mods.json regardless of origin
+                    List<Dictionary<string, object>> next = new List<Dictionary<string, object>>();
+                    foreach (Dictionary<string, object> m in Mods.Installed())
+                    {
+                        if (!string.Equals(Json.Str(Json.Opt(m, "id"), ""), id, StringComparison.OrdinalIgnoreCase))
+                            next.Add(m);
+                    }
+                    Paths.Ensure(Paths.State);
+                    File.WriteAllText(Paths.InstalledModsFile, Json.Serialize(next));
+
+                    if (onProgress != null) onProgress("cleaning-cache", 44, "Limpando backups antigos e cache de downloads…");
+                    int bf, bd;
+                    totalBytes += PurgeBackupAndCacheTraces(sig, out bf, out bd, lockedItems);
+                    totalFiles += bf;
+                    totalDirs += bd;
+
+                    if (onProgress != null) onProgress("syncing-ports", 56, "Atualizando índice gerenciado dos ports…");
+                    LiveSync.SyncModsToAllBuilds("remove");
+
+                    if (Directory.Exists(Paths.Builds))
+                    {
+                        string[] buildDirs = Directory.GetDirectories(Paths.Builds);
+                        int idx = 0;
+                        foreach (string bdir in buildDirs)
+                        {
+                            idx++;
+                            string bid = Path.GetFileName(bdir);
+                            if (string.IsNullOrEmpty(bid) || bid.StartsWith("_", StringComparison.Ordinal)) continue;
+                            int pct = 60 + (int)Math.Round(34.0 * idx / Math.Max(1, buildDirs.Length));
+                            int pf, pd;
+                            long pb;
+                            PurgeModTracesInBuild(bdir, sig, protectedNames, out pf, out pd, out pb, lockedItems);
+                            totalFiles += pf;
+                            totalDirs += pd;
+                            totalBytes += pb;
+                            cleanedPorts++;
+                            if (onProgress != null)
+                                onProgress("cleaning-ports", pct, "Port " + bid + ": " + pf + " arquivo(s), " + pd + " pasta(s) residual(is) removida(s).");
+                        }
+                    }
+
+                    string summary = "Mod '" + name + "' removido sem rastros (" + totalFiles + " arquivo(s), " + totalDirs + " pasta(s) em " + cleanedPorts + " port(s)).";
+                    if (lockedItems.Count > 0)
+                        summary += " " + lockedItems.Count + " arquivo(s) em uso pelo jogo serão limpos após fechar.";
+
+                    result["ok"] = true;
+                    result["id"] = id;
+                    result["name"] = name;
+                    result["removedFiles"] = totalFiles;
+                    result["removedDirs"] = totalDirs;
+                    result["cleanedPorts"] = cleanedPorts;
+                    result["freedBytes"] = totalBytes;
+                    result["lockedItems"] = lockedItems.ToArray();
+                    result["message"] = summary;
+                    Log.Write("localmods.remove", id + " zero-trace: files=" + totalFiles + " dirs=" + totalDirs + " ports=" + cleanedPorts + " locked=" + lockedItems.Count);
+                    if (onProgress != null) onProgress("done", 100, summary);
+                    return result;
+                }
+                catch (Exception ex)
+                {
+                    result["error"] = ex.Message;
+                    if (onProgress != null) onProgress("error", 100, "Erro: " + ex.Message);
+                    return result;
+                }
+            }
+        }
+
+        public static Dictionary<string, object> Remove(string id)
+        {
+            return ExecuteRemoveZeroTrace(id, null);
+        }
+
+        public static Dictionary<string, object> StartRemove(string id)
+        {
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            res["ok"] = false;
+            string cleanId = (id ?? "").Trim();
+            if (cleanId.Length == 0)
+            {
+                res["error"] = "ID de mod inválido.";
+                return res;
+            }
+            int colon = cleanId.IndexOf(':');
+            if (colon >= 0) cleanId = cleanId.Substring(colon + 1);
+
+            string modName = cleanId;
+            bool found = false;
+            foreach (Dictionary<string, object> entry in List())
+            {
+                if (string.Equals(Json.Str(Json.Opt(entry, "id"), ""), cleanId, StringComparison.OrdinalIgnoreCase))
+                {
+                    modName = Json.Str(Json.Opt(entry, "name"), cleanId);
+                    found = true;
+                    break;
+                }
+            }
+            if (!found)
+            {
+                res["error"] = "Mod não encontrado.";
+                return res;
+            }
+
+            string taskId = "rm-" + Guid.NewGuid().ToString("N").Substring(0, 12);
+            List<string> logs = new List<string>();
+            logs.Add("Iniciando remoção sem rastros de '" + modName + "'…");
+            Dictionary<string, object> task = new Dictionary<string, object>();
+            task["taskId"] = taskId;
+            task["id"] = cleanId;
+            task["name"] = modName;
+            task["phase"] = "scanning";
+            task["percent"] = 8;
+            task["message"] = "Preparando remoção…";
+            task["logs"] = logs;
+            task["done"] = false;
+            task["ok"] = false;
+            task["error"] = "";
+
+            lock (RemoveTasksLock)
+            {
+                RemoveTasks[taskId] = task;
+            }
+
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                Dictionary<string, object> finalRes = ExecuteRemoveZeroTrace(cleanId, delegate(string phase, int pct, string msg)
+                {
+                    lock (RemoveTasksLock)
+                    {
+                        Dictionary<string, object> t;
+                        if (!RemoveTasks.TryGetValue(taskId, out t)) return;
+                        t["phase"] = phase;
+                        t["percent"] = pct;
+                        t["message"] = msg;
+                        List<string> l = (List<string>)t["logs"];
+                        if (l.Count == 0 || l[l.Count - 1] != msg) l.Add(msg);
+                    }
+                });
+
+                lock (RemoveTasksLock)
+                {
+                    Dictionary<string, object> t;
+                    if (!RemoveTasks.TryGetValue(taskId, out t)) return;
+                    bool ok = Json.Bool(Json.Opt(finalRes, "ok"), false);
+                    t["ok"] = ok;
+                    t["done"] = true;
+                    t["phase"] = ok ? "done" : "error";
+                    t["percent"] = 100;
+                    t["removedFiles"] = Json.Int(Json.Opt(finalRes, "removedFiles"), 0);
+                    t["removedDirs"] = Json.Int(Json.Opt(finalRes, "removedDirs"), 0);
+                    t["cleanedPorts"] = Json.Int(Json.Opt(finalRes, "cleanedPorts"), 0);
+                    t["freedBytes"] = finalRes.ContainsKey("freedBytes") ? finalRes["freedBytes"] : 0L;
+                    t["lockedItems"] = finalRes.ContainsKey("lockedItems") ? finalRes["lockedItems"] : new string[0];
+                    if (ok)
+                    {
+                        t["summary"] = Json.Str(Json.Opt(finalRes, "message"), "Mod removido sem rastros.");
+                        t["message"] = t["summary"];
+                    }
+                    else
+                    {
+                        t["error"] = Json.Str(Json.Opt(finalRes, "error"), "Falha ao remover mod.");
+                        t["message"] = t["error"];
+                    }
+                }
+            });
+
+            res["ok"] = true;
+            res["taskId"] = taskId;
+            res["name"] = modName;
+            return res;
+        }
+
+        public static Dictionary<string, object> GetRemoveStatus(string taskId)
+        {
+            if (string.IsNullOrEmpty(taskId))
+                return new Dictionary<string, object> { { "ok", false }, { "done", true }, { "error", "Tarefa inválida." } };
+
+            lock (RemoveTasksLock)
+            {
+                Dictionary<string, object> task;
+                if (!RemoveTasks.TryGetValue(taskId, out task))
+                    return new Dictionary<string, object> { { "ok", false }, { "done", true }, { "error", "Tarefa não encontrada." } };
+
+                Dictionary<string, object> copy = new Dictionary<string, object>();
+                foreach (KeyValuePair<string, object> kv in task)
+                {
+                    if (kv.Key == "logs" && kv.Value is List<string>)
+                        copy[kv.Key] = ((List<string>)kv.Value).ToArray();
+                    else
+                        copy[kv.Key] = kv.Value;
+                }
+                return copy;
             }
         }
 

@@ -1933,9 +1933,28 @@ namespace HaruLauncher
             {
                 string destPath = Path.Combine(destRoot, kv.Key.Replace('/', '\\'));
                 Paths.Ensure(Path.GetDirectoryName(destPath));
-                if (!File.Exists(destPath) || SharedReadHash(destPath) != SharedReadHash(kv.Value))
+                FileInfo srcInfo = new FileInfo(kv.Value);
+                bool needCopy = !File.Exists(destPath);
+                if (!needCopy)
+                {
+                    FileInfo dstInfo = new FileInfo(destPath);
+                    if (dstInfo.Length != srcInfo.Length)
+                    {
+                        needCopy = true;
+                    }
+                    else if (Math.Abs((dstInfo.LastWriteTimeUtc - srcInfo.LastWriteTimeUtc).TotalSeconds) > 2.0)
+                    {
+                        needCopy = SharedReadHash(destPath) != SharedReadHash(kv.Value);
+                        if (!needCopy)
+                        {
+                            try { File.SetLastWriteTimeUtc(destPath, srcInfo.LastWriteTimeUtc); } catch { }
+                        }
+                    }
+                }
+                if (needCopy)
                 {
                     File.Copy(kv.Value, destPath, true);
+                    try { File.SetLastWriteTimeUtc(destPath, srcInfo.LastWriteTimeUtc); } catch { }
                 }
             }
 

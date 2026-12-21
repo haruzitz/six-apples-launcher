@@ -1589,7 +1589,27 @@ class ProfileTests
         // Six Apples Trainer integration tests
         TrainerIntegrationTests();
 
-        Console.WriteLine("All HaruLauncher regression tests including external mod updates, VISE deployments, Six Apples Trainer & Wave 1 optimizations passed");
+        // Zero-trace mod removal test
+        string zModDir = Path.Combine(Workspace.ModsLocal, "dummy-zerotrace-mod");
+        string zPayload = Path.Combine(zModDir, "payload", "plugins");
+        Touch(Path.Combine(zPayload, "DummyTraceMod.asi"));
+        File.WriteAllText(Path.Combine(zModDir, "mod.json"), "{\"id\":\"dummy-zerotrace-mod\",\"name\":\"DummyTraceMod\",\"origin\":\"local\",\"enabled\":true}");
+        string zBuildPlugins = Path.Combine(Paths.Builds, "clancy", "bin", "plugins");
+        Touch(Path.Combine(zBuildPlugins, "DummyTraceMod.ini"));
+        Touch(Path.Combine(zBuildPlugins, "DummyTraceMod.log"));
+        Touch(Path.Combine(zBuildPlugins, "DummyTraceMod", "state.json"));
+        var zRes = LocalMods.Remove("dummy-zerotrace-mod");
+        Check(Json.Bool(Json.Opt(zRes, "ok"), false), "LocalMods.Remove returns ok for zero-trace removal");
+        Check(!Directory.Exists(zModDir), "LocalMods.Remove deletes source mod folder permanently");
+        Check(!File.Exists(Path.Combine(zBuildPlugins, "DummyTraceMod.ini")) &&
+              !File.Exists(Path.Combine(zBuildPlugins, "DummyTraceMod.log")) &&
+              !Directory.Exists(Path.Combine(zBuildPlugins, "DummyTraceMod")),
+              "LocalMods.Remove purges residual .ini/.log/subfolder traces across builds");
+        bool hasRemovedBackup = Directory.Exists(Workspace.RemovedRoot) &&
+            Directory.GetDirectories(Workspace.RemovedRoot, "dummy-zerotrace-mod*").Length > 0;
+        Check(!hasRemovedBackup, "LocalMods.Remove leaves zero backup traces in mods-removed");
+
+        Console.WriteLine("All HaruLauncher regression tests including external mod updates, VISE deployments, Six Apples Trainer, zero-trace removal & Wave 1 optimizations passed");
     }
 
     static void TrainerIntegrationTests()

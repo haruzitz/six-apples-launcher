@@ -615,6 +615,10 @@ namespace HaruLauncher
                     return LocalMods.Toggle(Json.Str(Json.Opt(ctx.Body, "id"), ""), Json.Bool(Json.Opt(ctx.Body, "enabled"), true));
                 case "POST /api/local-mods/remove":
                     return LocalMods.Remove(Json.Str(Json.Opt(ctx.Body, "id"), ""));
+                case "POST /api/local-mods/remove-start":
+                    return LocalMods.StartRemove(Json.Str(Json.Opt(ctx.Body, "id"), ""));
+                case "GET /api/local-mods/remove-status":
+                    return LocalMods.GetRemoveStatus(ctx.Query.ContainsKey("task") ? ctx.Query["task"] : "");
                 case "POST /api/local-mods/import":
                     return LocalMods.Import(Json.Str(Json.Opt(ctx.Body, "path"), ""),
                                            Json.Str(Json.Opt(ctx.Body, "name"), ""),

@@ -724,6 +724,24 @@
     </div>
   </div>
 
+  <!-- ===================== PROGRESSO DE REMOCAO DE MOD (SEM RASTROS) ===================== -->
+  <div class="modal-backdrop hidden" id="modRemoveModal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modRemoveTitle">
+      <h3 id="modRemoveTitle">Removendo mod sem rastros…</h3>
+      <p id="modRemovePhase" class="muted">Preparando limpeza…</p>
+      <div class="uninstall-bar"><i id="modRemoveBar" style="width:8%"></i></div>
+      <div class="uninstall-meta muted small-text">
+        <span id="modRemoveMeta"></span>
+        <strong id="modRemovePct">8%</strong>
+      </div>
+      <div id="modRemoveLog" class="mod-remove-log" aria-live="polite"></div>
+      <div id="modRemoveSummary" class="mig-summary" hidden></div>
+      <div class="modal-actions">
+        <button class="primary-btn small" id="modRemoveClose" type="button" disabled>Fechar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ===================== DETALHE DO MOD ===================== -->
   <div class="modal-backdrop hidden" id="modBackdrop">
     <div class="modal modal-wide">

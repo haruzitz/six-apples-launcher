@@ -3,7 +3,8 @@ $ErrorActionPreference='Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 if ($Version.Build -lt 0) {throw "Expected major.minor.patch"}
 $stage=Join-Path $PWD '.pack/payload'
-if(Test-Path $stage){Move-Item -LiteralPath $stage -Destination (Join-Path $PWD (".pack/previous-"+[guid]::NewGuid().ToString("N")))}
+Get-ChildItem '.pack' -Directory -Filter 'previous-*' -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+if(Test-Path $stage){Remove-Item -LiteralPath $stage -Recurse -Force}
 New-Item -ItemType Directory -Force "$stage/web/assets" | Out-Null
 if(!(Test-Path .pack/obfuscar/tools/Obfuscar.Console.exe)){
  Invoke-WebRequest 'https://api.nuget.org/v3-flatcontainer/obfuscar/2.2.38/obfuscar.2.2.38.nupkg' -OutFile .pack/obfuscar.zip
