@@ -1629,7 +1629,11 @@ class ProfileTests
         Touch(Path.Combine(simBin, "vise_core.dll"));
         Touch(Path.Combine(simBin, "plugins", "vise-luau.asi"));
         File.WriteAllText(Path.Combine(simBin, "vise.ini"), "[vise]\nenable_overlay = true\n");
+        string staleShard = Path.Combine(simBin, "scripts", "lib", "six_apples_data_peds_old.luau");
+        Touch(staleShard);
+        File.WriteAllText(Path.Combine(simBin, "scripts", Trainer.ManagedIndexFileName), "lib/six_apples_data_peds_old.luau\n");
         Check(Trainer.SyncSingleBuild("sim-vise-trainer", simBin), "Trainer syncs to simulated VISE build");
+        Check(!File.Exists(staleShard), "Trainer removes obsolete managed shard files on sync/upgrade");
         Check(Trainer.SyncSingleBuild("sim-vise-trainer", simBin), "Trainer repeat sync is idempotent");
         Check(File.Exists(Path.Combine(simBin, "scripts", "six_apples_trainer.luau")), "Trainer entry deployed");
         Check(File.Exists(Path.Combine(simBin, "scripts", ".data", Trainer.BridgeFileName)), "Trainer bridge config written");

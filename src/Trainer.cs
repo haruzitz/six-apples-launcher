@@ -19,7 +19,8 @@ namespace HaruLauncher
     public static class Trainer
     {
         public const string Id = "six-apples-trainer";
-        public const string DefaultVersion = "1.0.0";
+        public const string TrainerRepo = "haruzitz/six-apples-trainer";
+        public const string DefaultVersion = "2.0.1";
         public const string ManagedIndexFileName = "haru-managed-trainer.txt";
         public const string BridgeFileName = "six_apples_trainer_bridge.json";
 
@@ -72,14 +73,49 @@ namespace HaruLauncher
             get { return Path.Combine(StoreDir, "installed.json"); }
         }
 
+        private static int ComparePackageZipVersion(string pathA, string pathB)
+        {
+            string va = ExtractVersionFromZipName(Path.GetFileName(pathA));
+            string vb = ExtractVersionFromZipName(Path.GetFileName(pathB));
+            return Updates.CompareTags(va, vb);
+        }
+
+        private static string ExtractVersionFromZipName(string fileName)
+        {
+            if (string.IsNullOrEmpty(fileName)) return "0.0.0";
+            Match m = Regex.Match(fileName, @"six-apples-trainer-v?([0-9]+(?:\.[0-9]+)*)\.zip$", RegexOptions.IgnoreCase);
+            return m.Success ? m.Groups[1].Value : "0.0.0";
+        }
+
+        private static string FindBestLocalPackageZip()
+        {
+            List<string> candidates = new List<string>();
+            string[] dirs = new string[]
+            {
+                Path.Combine(StoreDir, "downloads"),
+                StoreDir,
+                @"D:\GTAVI\Mods Haru\SixApplesTrainer\dist"
+            };
+            foreach (string dir in dirs)
+            {
+                try
+                {
+                    if (!Directory.Exists(dir)) continue;
+                    foreach (string z in Directory.GetFiles(dir, "six-apples-trainer-*.zip"))
+                    {
+                        if (!candidates.Contains(z)) candidates.Add(z);
+                    }
+                }
+                catch { }
+            }
+            if (candidates.Count == 0) return "";
+            candidates.Sort(ComparePackageZipVersion);
+            return candidates[candidates.Count - 1];
+        }
+
         private static string DefaultDevSourcePath
         {
-            get
-            {
-                string bundled = Path.Combine(Paths.Root, "tools", "six-apples-trainer", "six-apples-trainer-v1.0.0.zip");
-                if (File.Exists(bundled)) return bundled;
-                return @"D:\GTAVI\Mods Haru\SixApplesTrainer\dist\six-apples-trainer-v1.0.0.zip";
-            }
+            get { return FindBestLocalPackageZip(); }
         }
 
         public static bool Installed
@@ -131,7 +167,7 @@ namespace HaruLauncher
                 if (!s.ContainsKey("enabled")) s["enabled"] = true;
                 if (!s.ContainsKey("channel")) s["channel"] = "stable";
                 if (!s.ContainsKey("language")) s["language"] = "en-US";
-                if (!s.ContainsKey("theme")) s["theme"] = "graphite_apple";
+                if (!s.ContainsKey("theme")) s["theme"] = "six_apples_twilight";
                 if (!s.ContainsKey("hotkey")) s["hotkey"] = "F6";
                 if (!s.ContainsKey("emergencyKey")) s["emergencyKey"] = "END";
                 if (!s.ContainsKey("ecoMode")) s["ecoMode"] = false;
@@ -182,7 +218,8 @@ namespace HaruLauncher
             result["channel"] = Json.Str(Json.Opt(settings, "channel"), "stable");
             result["enabled"] = Json.Bool(Json.Opt(settings, "enabled"), true);
             result["language"] = Json.Str(Json.Opt(settings, "language"), "en-US");
-            result["theme"] = Json.Str(Json.Opt(settings, "theme"), "graphite_apple");
+            result["theme"] = Json.Str(Json.Opt(settings, "theme"), "six_apples_twilight");
+            result["repo"] = TrainerRepo;
             result["hotkey"] = Json.Str(Json.Opt(settings, "hotkey"), "F6");
             result["emergencyKey"] = Json.Str(Json.Opt(settings, "emergencyKey"), "END");
             result["ecoMode"] = Json.Bool(Json.Opt(settings, "ecoMode"), false);
@@ -219,6 +256,10 @@ namespace HaruLauncher
                 string src = string.IsNullOrEmpty(sourcePath) ? DefaultDevSourcePath : sourcePath;
                 if (!File.Exists(src) && !Directory.Exists(src))
                 {
+                    if (string.IsNullOrEmpty(sourcePath))
+                    {
+                        return UpdateFromRepo();
+                    }
                     res["ok"] = false;
                     res["error"] = "Pacote fonte não encontrado: " + src;
                     return res;
@@ -535,26 +576,35 @@ namespace HaruLauncher
             }
 
             Dictionary<string, object> result = new Dictionary<string, object>();
+            string curVer = Installed ? Json.Str(Json.Opt(ReadJsonSafe(MetaPath), "version"), DefaultVersion) : "";
             result["checkedAt"] = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture);
-            result["installedVersion"] = Installed ? Json.Str(Json.Opt(ReadJsonSafe(MetaPath), "version"), DefaultVersion) : "";
+            result["installedVersion"] = curVer;
             result["offline"] = false;
             result["updateAvailable"] = false;
-            result["latestVersion"] = result["installedVersion"];
-            result["source"] = "https://github.com/haruzitz/six-apples-launcher/releases";
+            result["latestVersion"] = curVer;
+            result["repo"] = TrainerRepo;
+            result["source"] = "https://github.com/" + TrainerRepo + "/releases";
 
             try
             {
-                Dictionary<string, object> release = Mods.LatestRelease("haruzitz/six-apples-launcher", true);
+                Dictionary<string, object> release = FetchTrainerReleaseInfo();
                 if (release != null && release.Count > 0)
                 {
                     string tag = Json.Str(Json.Opt(release, "tag_name"), "");
-                    result["latestLauncherTag"] = tag;
-                    result["notes"] = "Verificar apenas releases aprovadas do canal do trainer.";
+                    if (string.IsNullOrEmpty(tag)) tag = Json.Str(Json.Opt(release, "tagName"), "");
+                    string cleanVer = tag.TrimStart('v', 'V');
+                    if (!string.IsNullOrEmpty(cleanVer))
+                    {
+                        result["latestVersion"] = cleanVer;
+                        result["latestTag"] = tag;
+                        result["updateAvailable"] = string.IsNullOrEmpty(curVer) || Updates.CompareTags(tag, curVer) > 0;
+                    }
+                    result["notes"] = "Repositório privado conectado: " + TrainerRepo;
                 }
                 else
                 {
                     result["offline"] = true;
-                    result["note"] = "Sem resposta remota; exibindo último estado salvo.";
+                    result["note"] = "Sem resposta remota do repositório privado " + TrainerRepo + "; exibindo cache local.";
                 }
             }
             catch
@@ -565,6 +615,208 @@ namespace HaruLauncher
 
             WriteTextAtomic(UpdateCachePath, Json.Serialize(result));
             return result;
+        }
+
+        private static string ResolveGitHubToken()
+        {
+            string[] envVars = new string[] { "SIX_APPLES_GITHUB_TOKEN", "GITHUB_TOKEN", "GH_TOKEN" };
+            foreach (string k in envVars)
+            {
+                string val = Environment.GetEnvironmentVariable(k);
+                if (!string.IsNullOrEmpty(val)) return val.Trim();
+            }
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo("gh", "auth token");
+                psi.UseShellExecute = false;
+                psi.CreateNoWindow = true;
+                psi.RedirectStandardOutput = true;
+                psi.RedirectStandardError = true;
+                using (Process p = Process.Start(psi))
+                {
+                    string tok = p.StandardOutput.ReadToEnd().Trim();
+                    p.WaitForExit(3500);
+                    if (p.ExitCode == 0 && tok.Length > 10) return tok;
+                }
+            }
+            catch { }
+            return "";
+        }
+
+        private static Dictionary<string, object> FetchTrainerReleaseInfo()
+        {
+            // 1. Authenticated GitHub REST API (supports private repo haruzitz/six-apples-trainer)
+            string token = ResolveGitHubToken();
+            if (!string.IsNullOrEmpty(token))
+            {
+                try
+                {
+                    Net.EnsureTls();
+                    using (System.Net.WebClient wc = new System.Net.WebClient())
+                    {
+                        wc.Encoding = Encoding.UTF8;
+                        wc.Headers["User-Agent"] = "HaruLauncher";
+                        wc.Headers["Accept"] = "application/vnd.github+json";
+                        wc.Headers["Authorization"] = "Bearer " + token;
+                        string raw = wc.DownloadString("https://api.github.com/repos/" + TrainerRepo + "/releases/latest");
+                        return Json.Obj(Json.Parse(raw));
+                    }
+                }
+                catch { }
+            }
+            // 2. Fallback to public release helper if repository is later made public
+            return Mods.LatestRelease(TrainerRepo, true);
+        }
+
+        public static Dictionary<string, object> UpdateFromRepo()
+        {
+            Dictionary<string, object> res = new Dictionary<string, object>();
+            if (IsGameRunning())
+            {
+                res["ok"] = false;
+                res["deferred"] = true;
+                res["error"] = "Feche o GTA VI antes de atualizar o Six Apples Trainer.";
+                return res;
+            }
+
+            string dlDir = Paths.Ensure(Path.Combine(StoreDir, "downloads"));
+            try
+            {
+                // Prefer gh release download when available (handles private repo assets seamlessly)
+                try
+                {
+                    ProcessStartInfo psi = new ProcessStartInfo("gh", "release download --repo " + TrainerRepo + " --pattern \"six-apples-trainer-*.zip\" --dir \"" + dlDir + "\" --clobber");
+                    psi.UseShellExecute = false;
+                    psi.CreateNoWindow = true;
+                    psi.RedirectStandardOutput = true;
+                    psi.RedirectStandardError = true;
+                    using (Process p = Process.Start(psi))
+                    {
+                        if (p != null)
+                        {
+                            p.BeginOutputReadLine();
+                            p.BeginErrorReadLine();
+                            if (!p.WaitForExit(180000))
+                            {
+                                try { p.Kill(); } catch { }
+                            }
+                        }
+                    }
+                }
+                catch { }
+
+                string[] zips = Directory.GetFiles(dlDir, "six-apples-trainer-*.zip");
+                if (zips.Length == 0)
+                {
+                    // REST API asset download fallback (handles both private Bearer token + public browser_download_url)
+                    string token = ResolveGitHubToken();
+                    Dictionary<string, object> rel = FetchTrainerReleaseInfo();
+                    foreach (object ao in Json.Arr(Json.Opt(rel, "assets")))
+                    {
+                        Dictionary<string, object> asset = Json.Obj(ao);
+                        string name = Json.Str(Json.Opt(asset, "name"), "");
+                        string apiUrl = Json.Str(Json.Opt(asset, "url"), "");
+                        string browserUrl = Json.Str(Json.Opt(asset, "browser_download_url"), "");
+                        if (name.StartsWith("six-apples-trainer-", StringComparison.OrdinalIgnoreCase) && name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                        {
+                            string outZip = Path.Combine(dlDir, name);
+                            Net.EnsureTls();
+                            if (!string.IsNullOrEmpty(token) && !string.IsNullOrEmpty(apiUrl))
+                            {
+                                string redirectUrl = apiUrl;
+                                System.Net.HttpWebRequest req = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(apiUrl);
+                                req.Method = "GET";
+                                req.UserAgent = "HaruLauncher";
+                                req.Accept = "application/octet-stream";
+                                req.Headers["Authorization"] = "Bearer " + token;
+                                req.AllowAutoRedirect = false;
+                                req.Timeout = 60000;
+                                using (System.Net.HttpWebResponse resp = (System.Net.HttpWebResponse)req.GetResponse())
+                                {
+                                    string loc = resp.Headers["Location"];
+                                    if (!string.IsNullOrEmpty(loc))
+                                    {
+                                        redirectUrl = loc;
+                                        using (System.Net.WebClient wc = new System.Net.WebClient())
+                                        {
+                                            wc.Headers["User-Agent"] = "HaruLauncher";
+                                            wc.DownloadFile(redirectUrl, outZip);
+                                        }
+                                    }
+                                    else
+                                    {
+                                        using (Stream rs = resp.GetResponseStream())
+                                        using (FileStream fs = File.Create(outZip))
+                                        {
+                                            rs.CopyTo(fs);
+                                        }
+                                    }
+                                }
+                                break;
+                            }
+                            if (!string.IsNullOrEmpty(browserUrl))
+                            {
+                                using (System.Net.WebClient wc = new System.Net.WebClient())
+                                {
+                                    wc.Headers["User-Agent"] = "HaruLauncher";
+                                    wc.DownloadFile(browserUrl, outZip);
+                                }
+                                break;
+                            }
+                        }
+                    }
+                    zips = Directory.GetFiles(dlDir, "six-apples-trainer-*.zip");
+                }
+
+                if (zips.Length == 0)
+                {
+                    res["ok"] = false;
+                    res["error"] = "Nenhum pacote six-apples-trainer-*.zip encontrado em " + TrainerRepo + ".";
+                    return res;
+                }
+
+                Array.Sort(zips, ComparePackageZipVersion);
+                string latestZip = zips[zips.Length - 1];
+                Dictionary<string, object> inst = InstallOrRepair(latestZip, false);
+                if (Json.Bool(Json.Opt(inst, "ok"), false))
+                {
+                    PruneOldPackageZips(latestZip);
+                }
+                CheckUpdates(true);
+                return inst;
+            }
+            catch (Exception ex)
+            {
+                res["ok"] = false;
+                res["error"] = "Falha ao baixar release de " + TrainerRepo + ": " + ex.Message;
+                return res;
+            }
+        }
+
+        private static void PruneOldPackageZips(string keepZipPath)
+        {
+            string keepFull = "";
+            try { keepFull = Path.GetFullPath(keepZipPath); } catch { return; }
+            string[] dirs = new string[] { Path.Combine(StoreDir, "downloads"), StoreDir };
+            foreach (string dir in dirs)
+            {
+                try
+                {
+                    if (!Directory.Exists(dir)) continue;
+                    foreach (string z in Directory.GetFiles(dir, "six-apples-trainer-*.zip"))
+                    {
+                        try
+                        {
+                            if (!string.Equals(Path.GetFullPath(z), keepFull, StringComparison.OrdinalIgnoreCase))
+                            {
+                                File.Delete(z);
+                            }
+                        }
+                        catch { }
+                    }
+                }
+                catch { }
+            }
         }
 
         public static bool IsApprovedOrigin(string url)
@@ -842,40 +1094,120 @@ namespace HaruLauncher
 
             string dstScripts = Paths.Ensure(Path.Combine(binDir, "scripts"));
             string indexPath = Path.Combine(dstScripts, ManagedIndexFileName);
+            List<string> previousFiles = new List<string>();
+            if (File.Exists(indexPath))
+            {
+                try
+                {
+                    foreach (string rawLine in File.ReadAllLines(indexPath, Encoding.UTF8))
+                    {
+                        string prevRel = (rawLine ?? "").Trim().Replace('\\', '/');
+                        if (prevRel.Length > 0 && IsSafeRelativePath(prevRel))
+                            previousFiles.Add(prevRel);
+                    }
+                }
+                catch { }
+            }
+
             List<string> deployed = new List<string>();
+            HashSet<string> deployedSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (string file in Directory.GetFiles(srcScripts, "*", SearchOption.AllDirectories))
             {
                 string rel = file.Substring(srcScripts.Length).TrimStart('\\', '/');
+                string relNorm = rel.Replace('\\', '/');
                 string dst = Path.Combine(dstScripts, rel);
                 Paths.Ensure(Path.GetDirectoryName(dst));
-                if (!File.Exists(dst) || TrueKeys.Hash(file) != TrueKeys.Hash(dst))
+                bool needsCopy = !File.Exists(dst);
+                if (!needsCopy)
+                {
+                    FileInfo fiSrc = new FileInfo(file);
+                    FileInfo fiDst = new FileInfo(dst);
+                    if (fiSrc.Length != fiDst.Length)
+                    {
+                        needsCopy = true;
+                    }
+                    else if (rel.EndsWith(".luau", StringComparison.OrdinalIgnoreCase) || rel.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+                    {
+                        needsCopy = TrueKeys.Hash(file) != TrueKeys.Hash(dst);
+                    }
+                }
+                if (needsCopy)
                 {
                     LiveSync.CopyFileShared(file, dst);
                 }
-                deployed.Add(rel.Replace('\\', '/'));
+                deployed.Add(relNorm);
+                deployedSet.Add(relNorm);
             }
 
-            // Write launcher -> Luau shared config bridge atomically
+            // Write launcher -> Luau shared config bridge atomically (JSON + sandbox-loadable Luau module)
             string dataDir = Paths.Ensure(Path.Combine(dstScripts, ".data"));
             string bridgePath = Path.Combine(dataDir, BridgeFileName);
             string activePid = Json.Str(Json.Opt(s, "profileId"), "default");
             Dictionary<string, object> ap = Json.Obj(Json.Opt(s, "adultProfiles"));
+            string lang = Json.Str(Json.Opt(s, "language"), "en-US");
+            string theme = Json.Str(Json.Opt(s, "theme"), "six_apples_twilight");
+            string hotkey = Json.Str(Json.Opt(s, "hotkey"), "F6");
+            int rev = Json.Int(Json.Opt(s, "revision"), 1);
+            bool adultOk = Json.Bool(Json.Opt(ap, activePid), false);
+
             Dictionary<string, object> bridge = new Dictionary<string, object>();
-            bridge["schema"] = "six_apples.bridge.v1";
-            bridge["revision"] = Json.Int(Json.Opt(s, "revision"), 1);
-            bridge["language"] = Json.Str(Json.Opt(s, "language"), "en-US");
-            bridge["theme"] = Json.Str(Json.Opt(s, "theme"), "graphite_apple");
-            bridge["hotkey"] = Json.Str(Json.Opt(s, "hotkey"), "F6");
+            bridge["schema"] = "six_apples.bridge.v2";
+            bridge["revision"] = rev;
+            bridge["language"] = lang;
+            bridge["theme"] = theme;
+            bridge["hotkey"] = hotkey;
             bridge["emergencyKey"] = Json.Str(Json.Opt(s, "emergencyKey"), "END");
             bridge["ecoMode"] = Json.Bool(Json.Opt(s, "ecoMode"), false);
             bridge["profileId"] = activePid;
-            bridge["adultAllowedForProfile"] = Json.Bool(Json.Opt(ap, activePid), false);
+            bridge["adultAllowedForProfile"] = adultOk;
             bridge["modules"] = Json.Obj(Json.Opt(s, "modules"));
             WriteTextAtomic(bridgePath, Json.Serialize(bridge));
-            deployed.Add(".data/" + BridgeFileName);
+            string bridgeRel = ".data/" + BridgeFileName;
+            deployed.Add(bridgeRel);
+            deployedSet.Add(bridgeRel);
+
+            string luauBridgeDir = Paths.Ensure(Path.Combine(dstScripts, "lib"));
+            string luauBridgePath = Path.Combine(luauBridgeDir, "six_apples_bridge.luau");
+            string safeHk = hotkey.Replace("\\", "").Replace("\"", "");
+            string safeTh = theme.Replace("\\", "").Replace("\"", "");
+            string safeLg = lang.Replace("\\", "").Replace("\"", "");
+            string luauBridge = string.Format(
+                CultureInfo.InvariantCulture,
+                "-- Auto-generated by Six Apples Launcher\nreturn {{\n  revision = {0},\n  open_key = \"{1}\",\n  theme = \"{2}\",\n  locale = \"{3}\",\n  allow_adult = {4},\n}}\n",
+                rev, safeHk, safeTh, safeLg, adultOk ? "true" : "false");
+            WriteTextAtomic(luauBridgePath, luauBridge);
+            string luauBridgeRel = "lib/six_apples_bridge.luau";
+            deployed.Add(luauBridgeRel);
+            deployedSet.Add(luauBridgeRel);
+
+            // Clean up any stale files from previous trainer version/shard layout
+            foreach (string oldRel in previousFiles)
+            {
+                if (!deployedSet.Contains(oldRel))
+                {
+                    string staleFull = Path.Combine(dstScripts, oldRel.Replace('/', '\\'));
+                    if (File.Exists(staleFull))
+                    {
+                        try { File.Delete(staleFull); } catch { }
+                    }
+                }
+            }
 
             WriteTextAtomic(indexPath, string.Join("\n", deployed.ToArray()));
+
+            // Ensure VISE 0.9.5 runtime + vise.ini (enable_overlay=true, enable_luau_watch=true)
+            // AFTER six_apples_trainer.luau is on disk, and remove duplicate vise-menu.asi.
+            if (File.Exists(Path.Combine(binDir, "vise_core.dll")) ||
+                File.Exists(Path.Combine(Paths.Cache, "VISE-Runner-Bundle-0.9.5-windows-x64.zip")))
+            {
+                try { Essentials.EnsureViseRuntime(binDir); } catch { }
+            }
+            string staleViseMenuAfter = Path.Combine(binDir, "plugins", "vise-menu.asi");
+            if (File.Exists(staleViseMenuAfter))
+            {
+                try { File.Delete(staleViseMenuAfter); } catch { }
+            }
             return true;
         }
 

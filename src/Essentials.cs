@@ -35,7 +35,7 @@ public static class Essentials {
     internal static readonly Package trueKeysPkg=new Package("keys","FiveNine/truekeys","0.4.4","truekeys-0.4.4-windows.zip","07ACA668F166BD896512E932180BB188855A1E194ADD10555A74284DA28CE8D5");
     internal static readonly Package nativeHook=new Package("native","rdtg/native-settings","0.2.1","NativeSettings-scripthookvi-v0.2.1.zip","AB5B996A1862FAB4D19498D18BFB8ECAC3A1DF312639488FC6C46150717353E1");
     internal static readonly Package nativeVise=new Package("native","rdtg/native-settings","0.2.1","NativeSettings-vise-v0.2.1.zip","A6630A414CAC2F0E3DC10C835FBEC04F441FB6A98F66C35F52A81AEE5C788952");
-    internal static readonly Package viseRunner=new Package("vise","letilav0/VISE","0.7.1","VISE-Runner-Bundle-0.7.1-windows-x64.zip","FE435141E72282498AEA1E2E82FD5A4058B3642964179A5935F323EF9100D2AD");
+    internal static readonly Package viseRunner=new Package("vise","letilav0/VISE","0.9.5","VISE-Runner-Bundle-0.9.5-windows-x64.zip","D4295E512904354BD1932D01A71EA2CD91A9FD6718635E68794F2C75E584622E");
     internal static readonly Package discordRpc=new Package("rpc","michaelpopi1/GTA-VI-Rich-Presence","1.0.3","gta6-discord-rpc-windows-x64.zip","424FAE862FD7728A711862CBC1F115865AECCDED70ADE9C4EEDAB1DBDD9872A1");
     internal static readonly Package viceCrash=new Package("crash","PEVsufferer/ViceCrash","1.2.0","ViceCrash-v1.2.0-win64.zip","65CDF5E0C396DB177FBA241D058F922E73400C643BB80134884D17F1C7243826");
     internal static readonly Package[] baseline={
@@ -237,6 +237,8 @@ public static class Essentials {
                     sub.StartsWith("profiles/",StringComparison.OrdinalIgnoreCase)||
                     sub.StartsWith("scripts/lib/",StringComparison.OrdinalIgnoreCase)||
                     sub=="plugins/vise-luau.asi"||
+                    sub=="plugins/vise-textures.asi"||
+                    (sub.StartsWith("plugins/locales/",StringComparison.OrdinalIgnoreCase)&&!File.Exists(Path.Combine(bin,sub.Replace('/','\\'))))||
                     (needViseVfs&&sub=="plugins/vise-vfs.asi")||
                     (sub=="plugins/vise-mnk.asi"&&!isLarpFamily);
                 if(!copy)continue;

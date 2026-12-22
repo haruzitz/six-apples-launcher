@@ -1,5 +1,6 @@
 (() => {
   let trainerState = null;
+  let initialCheckDone = false;
 
   async function apiPost(url, body) {
     const res = await fetch(url, {
@@ -24,13 +25,19 @@
     const installed = !!data.installed;
     const enabled = !!data.enabled;
     const diag = data.diagnostics || {};
-    const ver = data.version || '1.0.0';
+    const ver = data.version || '2.0.1';
+    const upd = data.update || {};
+    const hasUpdate = !!upd.updateAvailable && !!upd.latestVersion;
     const synced = typeof diag.syncedBuildsCount === 'number' ? diag.syncedBuildsCount : 0;
     const hotkey = data.hotkey || 'F6';
 
     const badge = document.getElementById('trainerTabBadge');
     if (badge) {
-      if (installed && enabled) {
+      if (hasUpdate) {
+        badge.hidden = false;
+        badge.textContent = `v${upd.latestVersion}`;
+        badge.title = `Atualização disponível: Six Apples Trainer v${upd.latestVersion}`;
+      } else if (installed && enabled) {
         badge.hidden = false;
         badge.textContent = 'ON';
         badge.title = `Six Apples Trainer v${ver} ativo (${hotkey})`;
@@ -53,11 +60,12 @@
             <span class="trainer-ver ${installed && enabled ? '' : 'off'}">${installed ? (enabled ? `v${ver} · Ativo` : `v${ver} · Desligado`) : 'Não instalado'}</span>
           </div>
           <p class="muted" style="margin:4px 0 0">${installed
-            ? `Instalado · Ativo em ${synced} port(s) · Tecla ${hotkey} · Modo história offline (VISE Luau)`
+            ? `Instalado · Ativo em ${synced} port(s) · Tecla ${hotkey} · Modo história offline (VISE Luau)${hasUpdate ? ` · Nova versão v${upd.latestVersion} disponível!` : ''}`
             : 'Mod menu oficial integrado ao Six Apples Launcher (VISE Luau). Clique em Instalar para ativar.'}</p>
         </div>
         <div class="trainer-card-actions">
-          <button type="button" class="primary-btn small" id="trCardOpen">Configurar</button>
+          ${hasUpdate ? `<button type="button" class="primary-btn small" id="trCardUpdate">Atualizar v${upd.latestVersion}</button>` : ''}
+          <button type="button" class="${hasUpdate ? 'outline-btn' : 'primary-btn'} small" id="trCardOpen">Configurar</button>
           ${installed
             ? `<button type="button" class="outline-btn small" id="trCardToggle">${enabled ? 'Desligar' : 'Ligar'}</button>
                <button type="button" class="ghost-btn small" id="trCardRepair">Reparar</button>`
@@ -65,6 +73,14 @@
         </div>
       </div>
     `;
+
+    document.getElementById('trCardUpdate')?.addEventListener('click', async (ev) => {
+      const btn = ev.currentTarget;
+      if (btn) { btn.disabled = true; btn.textContent = 'Atualizando...'; }
+      await apiPost('/api/trainer/update', {});
+      window.refreshTrainerSummary();
+      if (document.getElementById('view-trainer')?.classList.contains('active')) loadTrainer();
+    });
 
     document.getElementById('trCardOpen')?.addEventListener('click', () => {
       document.querySelector('.tab[data-view="trainer"]')?.click();
@@ -100,14 +116,29 @@
     const adultOn = !!(data.adultProfiles && data.adultProfiles[profileId]);
 
     const modLabels = [
-      ['player', 'Jogador & Economia'],
-      ['vehicles', 'Veículos & Carros Voadores (D02)'],
-      ['combat', 'Combate, Rolamento (D06) & Deitar (D07)'],
-      ['bodyguards', 'Guarda-Costas Persistentes (D03)'],
-      ['emotes', 'Emotes & FortVIemote (D05)'],
-      ['world', 'Mundo, Hotéis (D04) & Sandbox'],
-      ['director', 'Diretor, FPV (D01) & Editor 6-Eixos'],
-      ['hud', 'HUD, Velocímetro & Temas']
+      ['player', 'Jogador, Poderes, Grana & 2.760 Roupas (Previews .jpg)'],
+      ['vehicles', '361 Veículos (Fotos Reais), Tuning & Carros Voadores (D02)'],
+      ['combat', '113 Armas, 22 Fun Guns, Rolamento (D06), Dive & Deitar (D07)'],
+      ['bodyguards', '1.455 Skins/Animais & Esquadrão Guarda-Costas (D03)'],
+      ['emotes', 'Emotes, 141 Danças GTA VI & FortVIemote (D05)'],
+      ['world', 'Neve Real, 8 Estações Dinâmicas, Hotéis (D04) & Modo Zumbi'],
+      ['director', '1ª Pessoa (D01), Drone Freecam & Spooner 6-Eixos'],
+      ['hud', '5 Velocímetros, 12 Temas com Partículas & HUD']
+    ];
+
+    const themeOptions = [
+      ['six_apples_twilight', 'Six Apples Violet (Vagalumes & Cometas)'],
+      ['coastal_night', 'Leonida Coastal Mint'],
+      ['kirito_twilight', 'Sakura Vice Bloom (Pétalas)'],
+      ['crimson_heist', 'Crimson Ronin (Brasas)'],
+      ['ocean_drive_cyan', 'Neon Ocean Drive (Chuva Neon)'],
+      ['minimal_ice', 'Winter Frost Blade (Neve)'],
+      ['everglades_emerald', 'Grassrivers Jade'],
+      ['vip_gold', 'Star Island Shogun Gold'],
+      ['hurricane_violet', 'Hurricane Raiden Storm'],
+      ['amber_sunset', 'Leonida Sunset Blaze'],
+      ['high_contrast', 'Shadow Monochrome'],
+      ['graphite_apple', 'Keys Abyssal Tide']
     ];
 
     const conflictsHtml = conflicts.length
@@ -118,13 +149,15 @@
       <div class="trainer-header">
         <div>
           <span class="eyebrow">SIX APPLES · MOD MENU OFFLINE SOLO</span>
-          <h2>Six Apples Trainer ${installed ? `<small class="trainer-ver">v${data.version || '1.0.0'} · ${data.channel || 'stable'}</small>` : '<small class="trainer-ver off">Não instalado</small>'}</h2>
-          <p class="muted">Integração nativa via VISE Luau. Modo história offline apenas. Sem alteração direta de saves.</p>
+          <h2>Six Apples Trainer ${installed ? `<small class="trainer-ver">v${data.version || '2.0.1'} · ${data.channel || 'stable'}</small>` : '<small class="trainer-ver off">Não instalado</small>'}</h2>
+          <p class="muted">HUD fluida com partículas, fotos reais de veículos/roupas/NPCs, bloqueio total do celular/jogo, Neve &amp; Estações Dinâmicas e Modo Zumbi.</p>
         </div>
         <div class="trainer-actions">
           ${!installed
-            ? `<button type="button" class="primary-btn small" id="trBtnInstall">Instalar Trainer</button>`
-            : `<button type="button" class="outline-btn small" id="trBtnToggle">${enabled ? 'Desligar' : 'Ligar'}</button>
+            ? `<button type="button" class="primary-btn small" id="trBtnInstall">Instalar Trainer</button>
+               <button type="button" class="outline-btn small" id="trBtnPullGh">Baixar do GitHub Privado</button>`
+            : `${upd.updateAvailable ? `<button type="button" class="primary-btn small" id="trBtnPullGh">Atualizar para v${upd.latestVersion}</button>` : `<button type="button" class="outline-btn small" id="trBtnPullGh">Sincronizar GitHub</button>`}
+               <button type="button" class="outline-btn small" id="trBtnToggle">${enabled ? 'Desligar' : 'Ligar'}</button>
                <button type="button" class="outline-btn small" id="trBtnRepair">Reparar</button>
                <button type="button" class="ghost-btn small" id="trBtnCheckUpd">Verificar atualizações</button>
                ${data.hasBackup ? `<button type="button" class="ghost-btn small" id="trBtnRollback">Reverter versão</button>` : ''}
@@ -138,15 +171,15 @@
           <div class="trainer-form">
             <label>Idioma inicial
               <select id="trSelLang" class="select">
-                ${['en-US','pt-BR','es-ES','fr-FR','de-DE','it-IT','ru-RU','tr-TR','zh-Hans','ja-JP','ko-KR'].map(l =>
+                ${['en-US','pt-BR','es-ES','fr-FR','de-DE','it-IT','ru-RU','pl-PL','tr-TR','zh-Hans','ja-JP','ko-KR'].map(l =>
                   `<option value="${l}" ${data.language === l ? 'selected' : ''}>${l}</option>`
                 ).join('')}
               </select>
             </label>
-            <label>Tema
+            <label>Tema animado
               <select id="trSelTheme" class="select">
-                ${['graphite_apple','coastal_dusk','ocean_drive_cream','orchard_daylight','midnight_mint','vice_neon_night','amber_sunset','slate_minimal','high_contrast_dark','high_contrast_light','keys_azure','coral_noir'].map(t =>
-                  `<option value="${t}" ${data.theme === t ? 'selected' : ''}>${t}</option>`
+                ${themeOptions.map(([val, lbl]) =>
+                  `<option value="${val}" ${data.theme === val ? 'selected' : ''}>${lbl}</option>`
                 ).join('')}
               </select>
             </label>
@@ -182,7 +215,8 @@
             <div class="spec-row"><span>Overlay DX12 (enable_overlay)</span><b>${diag.overlayEnabled ? '✓ Ativo' : '— Inativo'}</b></div>
             <div class="spec-row"><span>FortVIemote detectado</span><b>${diag.fortviemoteDetected ? '✓ Priorizado na aba Emotes' : '— Não detectado'}</b></div>
             <div class="spec-row"><span>Kerosene detectado</span><b>${diag.keroseneDetected ? '✓ Convivência protegida (F4)' : '— Não detectado'}</b></div>
-            <div class="spec-row"><span>Última consulta de update</span><b>${upd.checkedAt ? new Date(upd.checkedAt).toLocaleString() : 'Nunca'}${upd.offline ? ' (offline)' : ''}</b></div>
+            <div class="spec-row"><span>Repositório privado</span><b>${data.repo || 'haruzitz/six-apples-trainer'}</b></div>
+            <div class="spec-row"><span>Última consulta de update</span><b>${upd.checkedAt ? new Date(upd.checkedAt).toLocaleString() : 'Nunca'}${upd.latestVersion ? ` (v${upd.latestVersion})` : ''}${upd.offline ? ' · offline' : ''}</b></div>
             <div class="spec-row"><span>Revisão da config</span><b>#${data.revision || 1}</b></div>
           </div>
           <div class="trainer-conflicts">${conflictsHtml}</div>
@@ -234,6 +268,19 @@
       setMsg('Consulta de atualizações concluída.');
       loadTrainer();
     });
+    document.getElementById('trBtnPullGh')?.addEventListener('click', async (ev) => {
+      const btn = ev.currentTarget;
+      const prevLabel = btn ? btn.textContent : '';
+      if (btn) { btn.disabled = true; btn.textContent = 'Baixando...'; }
+      setMsg('Baixando release mais recente de haruzitz/six-apples-trainer...');
+      try {
+        const r = await apiPost('/api/trainer/update', {});
+        setMsg(r.message || r.error || '');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = prevLabel; }
+      }
+      loadTrainer();
+    });
     document.getElementById('trBtnRollback')?.addEventListener('click', async () => {
       const r = await apiPost('/api/trainer/rollback', {});
       setMsg(r.message || r.error || '');
@@ -255,7 +302,7 @@
       const adultChecked = !!document.getElementById('trChkAdult')?.checked;
       await apiPost('/api/trainer/settings', {
         language: document.getElementById('trSelLang')?.value || 'en-US',
-        theme: document.getElementById('trSelTheme')?.value || 'graphite_apple',
+        theme: document.getElementById('trSelTheme')?.value || 'six_apples_twilight',
         channel: document.getElementById('trSelChannel')?.value || 'stable',
         hotkey: document.getElementById('trInputHotkey')?.value || 'F6',
         ecoMode: !!document.getElementById('trChkEco')?.checked,
@@ -272,7 +319,9 @@
   window.refreshTrainerSummary = async function refreshTrainerSummary() {
     try {
       const b = encodeURIComponent(currentBuildId());
-      const data = await apiGet('/api/trainer?build=' + b);
+      const checkParam = !initialCheckDone ? '&check=1' : '';
+      initialCheckDone = true;
+      const data = await apiGet('/api/trainer?build=' + b + checkParam);
       trainerState = data;
       updateSummaryUi(data);
     } catch (e) { /* silent on initial poll */ }

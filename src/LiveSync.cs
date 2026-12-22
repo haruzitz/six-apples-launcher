@@ -1521,6 +1521,15 @@ namespace HaruLauncher
                     if (desired.ContainsKey("LeonidaVoices.asi")) desired["LeonidaVoices.asi"] = lvAsi;
                 }
 
+                string lvIni = Path.Combine(tRoot, "config", "LeonidaVoices.ini");
+                if (File.Exists(lvIni))
+                {
+                    if (desiredPlugins.ContainsKey("LeonidaVoices.asi"))
+                        additiveFiles[Path.Combine(pluginsDest, "LeonidaVoices.ini")] = lvIni;
+                    else if (desired.ContainsKey("LeonidaVoices.asi"))
+                        additiveFiles[Path.Combine(modsDest, "LeonidaVoices.ini")] = lvIni;
+                }
+
                 string tradDll = Path.Combine(tRoot, "runtime", "zzz_haru_tradutor.dll");
                 if (File.Exists(tradDll))
                 {

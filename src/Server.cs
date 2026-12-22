@@ -323,6 +323,8 @@ namespace HaruLauncher
                     return Trainer.SaveSettings(ctx.Body);
                 case "POST /api/trainer/check-updates":
                     return Trainer.CheckUpdates(true);
+                case "POST /api/trainer/update":
+                    return Trainer.UpdateFromRepo();
                 case "POST /api/trainer/rollback":
                     return Trainer.Rollback();
                 case "GET /api/trainer/diagnose":
