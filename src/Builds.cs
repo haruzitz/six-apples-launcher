@@ -10,6 +10,76 @@ namespace HaruLauncher
     public static class Builds
     {
         internal const string VodkaId = "vodka-custom";
+        public const string CoroteId = "corote";
+        public static string BundledCoroteZipPath
+        {
+            get { return Path.Combine(Paths.Cache, "corote-win64.zip"); }
+        }
+        private static int _coroteAutoProvisionAttempted;
+
+        public static bool IsCoroteBuild(string id, string exe)
+        {
+            if (string.Equals(id, CoroteId, StringComparison.OrdinalIgnoreCase)) return true;
+            if (!string.IsNullOrEmpty(exe) && string.Equals(Path.GetFileName(exe), "corote.exe", StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
+        public static string ReadBundledCoroteVersion()
+        {
+            try
+            {
+                string vp = Path.Combine(Paths.Cache, "corote.version");
+                if (File.Exists(vp))
+                {
+                    string v = File.ReadAllText(vp).Trim();
+                    if (v.Length > 0) return v;
+                }
+            }
+            catch { }
+            return "v1.0.0";
+        }
+
+        public static Dictionary<string, object> InstallBundledCorote()
+        {
+            string zip = BundledCoroteZipPath;
+            if (File.Exists(zip))
+            {
+                string ver = ReadBundledCoroteVersion();
+                Dictionary<string, object> res = Install(
+                    CoroteId,
+                    "Corote",
+                    zip,
+                    "https://github.com/haruzitz/Corote",
+                    "https://github.com/haruzitz/Corote",
+                    ver,
+                    "");
+                if (Json.Bool(Json.Opt(res, "ok"), false))
+                {
+                    res["bundled"] = true;
+                    res["version"] = ver;
+                    res["message"] = "Corote " + ver + " instalado e vinculado ao Six Apples Launcher.";
+                }
+                return res;
+            }
+            return DownloadRelease(CoroteId, true);
+        }
+
+        public static void AutoProvisionBundledCoroteIfEmpty()
+        {
+            try
+            {
+                if (System.Threading.Interlocked.Exchange(ref _coroteAutoProvisionAttempted, 1) != 0) return;
+                if (!File.Exists(BundledCoroteZipPath)) return;
+                if (Installed().Count > 0) return;
+                Dictionary<string, object> res = InstallBundledCorote();
+                if (Json.Bool(Json.Opt(res, "ok"), false))
+                    Log.Write("corote.autoprovision", "Corote " + ReadBundledCoroteVersion() + " instalado automaticamente.");
+            }
+            catch (Exception ex)
+            {
+                Log.Write("corote.autoprovision", ex.Message);
+            }
+        }
         internal static string VodkaExe
         {
             get
@@ -417,6 +487,8 @@ namespace HaruLauncher
             Dictionary<string, object> build = null;
             foreach (Dictionary<string, object> candidate in Catalog.Builds(false))
                 if (Json.Str(Json.Opt(candidate, "id"), "") == id) { build = candidate; break; }
+            if (build == null && string.Equals(id, CoroteId, StringComparison.OrdinalIgnoreCase))
+                build = Catalog.CoroteFeaturedBuild();
             if (build == null) return new Dictionary<string, object> { { "ok", false }, { "error", "Build nao encontrada no catalogo." } };
 
             string repo = Json.Str(Json.Opt(build, "repo"), "");
@@ -846,6 +918,7 @@ namespace HaruLauncher
                         entry["modsDir"] = Kelvaroq.ModsDir();
                     }
                     entry["exe"] = exe;
+                    if (IsCoroteBuild(id, exe)) entry["isCorote"] = true;
                     bool hasExe = exe.Length > 0 && File.Exists(exe);
                     entry["exeExists"] = hasExe;
                     entry["saveTransfer"] = id == "clancy" || id == "kaique" || id == "larpcity" ||
@@ -914,27 +987,45 @@ namespace HaruLauncher
             return result;
         }
 
-        /// <summary>Tamanho da pasta sem travar o servidor: cacheia por 5 minutos.</summary>
+        /// <summary>Tamanho da pasta sem travar o servidor: retorna cache imediato e calcula em segundo plano.</summary>
         private static readonly Dictionary<string, object[]> SizeCache = new Dictionary<string, object[]>();
+        private static readonly HashSet<string> SizeInFlight = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         private static long DirectorySizeSafe(string dir)
         {
+            long known = 0L;
+            bool shouldRefresh = false;
             lock (SizeCache)
             {
                 object[] cached;
                 if (SizeCache.TryGetValue(dir, out cached))
                 {
-                    if (gamePid != 0 || DateTime.Now - (DateTime)cached[0] < TimeSpan.FromMinutes(5))
-                        return (long)cached[1];
+                    known = (long)cached[1];
+                    if (gamePid == 0 && DateTime.Now - (DateTime)cached[0] >= TimeSpan.FromMinutes(30))
+                        shouldRefresh = true;
                 }
-                else if (gamePid != 0)
+                else if (gamePid == 0)
                 {
-                    return 0L;
+                    shouldRefresh = true;
+                }
+
+                if (shouldRefresh && !SizeInFlight.Contains(dir))
+                {
+                    SizeInFlight.Add(dir);
+                    string target = dir;
+                    System.Threading.ThreadPool.QueueUserWorkItem(delegate
+                    {
+                        long size = 0L;
+                        try { size = Net.DirSize(target); } catch { }
+                        lock (SizeCache)
+                        {
+                            SizeCache[target] = new object[] { DateTime.Now, size };
+                            SizeInFlight.Remove(target);
+                        }
+                    });
                 }
             }
-            long size = Net.DirSize(dir);
-            lock (SizeCache) { SizeCache[dir] = new object[] { DateTime.Now, size }; }
-            return size;
+            return known;
         }
 
         private static int CountFiles(string dir)

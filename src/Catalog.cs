@@ -18,65 +18,144 @@ namespace HaruLauncher
 
         private static Dictionary<string, object> _buildsCache;
         private static DateTime _buildsCacheTime;
+        private static bool _refreshing;
         private static readonly object Sync = new object();
 
         public static List<Dictionary<string, object>> Builds(bool forceRefresh)
         {
             lock (Sync)
             {
-                if (!forceRefresh && _buildsCache != null && (DateTime.Now - _buildsCacheTime).TotalMinutes < 5)
-                    return Json.List(Json.PathGetRaw(_buildsCache, "builds"));
-
-                List<Dictionary<string, object>> builds = new List<Dictionary<string, object>>();
-                bool online = false;
-
-                string communityRaw = Net.Get(PortWatchCommunityUrl, 25000);
-                List<Dictionary<string, object>> communityBuilds = ParsePortWatchCommunity(communityRaw);
-                if (communityBuilds != null)
+                if (!forceRefresh && _buildsCache != null)
                 {
-                    builds.AddRange(communityBuilds);
-                    online = true;
+                    List<Dictionary<string, object>> cached = EnsureFeaturedBuilds(Json.List(Json.PathGetRaw(_buildsCache, "builds")));
+                    if ((DateTime.Now - _buildsCacheTime).TotalMinutes >= 5 && !_refreshing)
+                        StartBackgroundRefresh();
+                    return cached;
                 }
 
-                string trackerRaw = Net.Get(PortWatchUrl, 25000);
-                if (!string.IsNullOrEmpty(trackerRaw))
-                {
-                    object tracker = Json.Parse(trackerRaw);
-                    List<Dictionary<string, object>> efforts = Json.List(Json.PathGetRaw(tracker, "efforts"));
-                    if (communityBuilds == null)
-                        builds = MergePortWatch(builds, efforts);
-                    online = true;
-                }
-
-                string activityRaw = Net.Get(ActivityUrl, 25000);
-                List<Dictionary<string, object>> activityBuilds = ParseActivity(activityRaw);
-                if (activityBuilds != null && activityBuilds.Count > 0)
-                {
-                    builds.AddRange(activityBuilds);
-                    online = true;
-                }
-
-                if (builds.Count == 0)
+                if (!forceRefresh && _buildsCache == null)
                 {
                     Dictionary<string, object> offline = LoadOffline();
                     if (offline != null)
-                        builds = Json.List(Json.PathGetRaw(offline, "builds"));
+                    {
+                        List<Dictionary<string, object>> seed = EnsureFeaturedBuilds(Json.List(Json.PathGetRaw(offline, "builds")));
+                        _buildsCache = new Dictionary<string, object>();
+                        _buildsCache["builds"] = seed;
+                        _buildsCache["updated"] = Json.Str(Json.Opt(offline, "updated"), "");
+                        _buildsCache["online"] = false;
+                        _buildsCacheTime = DateTime.MinValue;
+                        StartBackgroundRefresh();
+                        return seed;
+                    }
                 }
+            }
 
-                builds.RemoveAll(build => string.Equals(Json.Str(Json.Opt(build, "source"), ""), "buildwatch", StringComparison.OrdinalIgnoreCase));
-                builds.RemoveAll(build => Json.Str(Json.Opt(build, "id"), "") == "clancy" &&
-                    Json.Str(Json.Opt(build, "source"), "") == "haru");
-                builds.Add(HaruFeaturedBuild());
+            return FetchAndCache();
+        }
 
+        private static void StartBackgroundRefresh()
+        {
+            lock (Sync)
+            {
+                if (_refreshing) return;
+                _refreshing = true;
+            }
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                try { FetchAndCache(); }
+                finally { lock (Sync) { _refreshing = false; } }
+            });
+        }
+
+        private static List<Dictionary<string, object>> FetchAndCache()
+        {
+            string communityRaw = "";
+            string trackerRaw = "";
+            string activityRaw = "";
+
+            using (System.Threading.ManualResetEvent doneCommunity = new System.Threading.ManualResetEvent(false))
+            using (System.Threading.ManualResetEvent doneTracker = new System.Threading.ManualResetEvent(false))
+            using (System.Threading.ManualResetEvent doneActivity = new System.Threading.ManualResetEvent(false))
+            {
+                System.Threading.ThreadPool.QueueUserWorkItem(delegate
+                {
+                    try { communityRaw = Net.Get(PortWatchCommunityUrl, 10000); }
+                    catch { }
+                    finally { doneCommunity.Set(); }
+                });
+                System.Threading.ThreadPool.QueueUserWorkItem(delegate
+                {
+                    try { trackerRaw = Net.Get(PortWatchUrl, 10000); }
+                    catch { }
+                    finally { doneTracker.Set(); }
+                });
+                System.Threading.ThreadPool.QueueUserWorkItem(delegate
+                {
+                    try { activityRaw = Net.Get(ActivityUrl, 10000); }
+                    catch { }
+                    finally { doneActivity.Set(); }
+                });
+                System.Threading.WaitHandle.WaitAll(new System.Threading.WaitHandle[] { doneCommunity, doneTracker, doneActivity }, 12000);
+            }
+
+            List<Dictionary<string, object>> builds = new List<Dictionary<string, object>>();
+            bool online = false;
+
+            List<Dictionary<string, object>> communityBuilds = ParsePortWatchCommunity(communityRaw);
+            if (communityBuilds != null)
+            {
+                builds.AddRange(communityBuilds);
+                online = true;
+            }
+
+            if (!string.IsNullOrEmpty(trackerRaw))
+            {
+                object tracker = Json.Parse(trackerRaw);
+                List<Dictionary<string, object>> efforts = Json.List(Json.PathGetRaw(tracker, "efforts"));
+                if (communityBuilds == null)
+                    builds = MergePortWatch(builds, efforts);
+                online = true;
+            }
+
+            List<Dictionary<string, object>> activityBuilds = ParseActivity(activityRaw);
+            if (activityBuilds != null && activityBuilds.Count > 0)
+            {
+                builds.AddRange(activityBuilds);
+                online = true;
+            }
+
+            if (builds.Count == 0)
+            {
+                Dictionary<string, object> offline = LoadOffline();
+                if (offline != null)
+                    builds = Json.List(Json.PathGetRaw(offline, "builds"));
+            }
+
+            builds = EnsureFeaturedBuilds(builds);
+
+            lock (Sync)
+            {
                 _buildsCache = new Dictionary<string, object>();
                 _buildsCache["builds"] = builds;
                 _buildsCache["updated"] = DateTime.Now.ToString("o", CultureInfo.InvariantCulture);
                 _buildsCache["online"] = online;
                 _buildsCacheTime = DateTime.Now;
-
-                SaveOffline(builds);
-                return builds;
             }
+
+            SaveOffline(builds);
+            return builds;
+        }
+
+        private static List<Dictionary<string, object>> EnsureFeaturedBuilds(List<Dictionary<string, object>> builds)
+        {
+            if (builds == null) builds = new List<Dictionary<string, object>>();
+            builds.RemoveAll(build => string.Equals(Json.Str(Json.Opt(build, "source"), ""), "buildwatch", StringComparison.OrdinalIgnoreCase));
+            builds.RemoveAll(build =>
+                (Json.Str(Json.Opt(build, "id"), "") == "clancy" || Json.Str(Json.Opt(build, "id"), "") == HaruLauncher.Builds.CoroteId) &&
+                Json.Str(Json.Opt(build, "source"), "") == "haru");
+            builds.Insert(0, HaruFeaturedBuild());
+            builds.Insert(0, CoroteFeaturedBuild());
+            return builds;
         }
 
         public static bool IsOnline()
@@ -287,6 +366,57 @@ namespace HaruLauncher
             }
         }
 
+        public static Dictionary<string, object> CoroteFeaturedBuild()
+        {
+            bool bundled = File.Exists(HaruLauncher.Builds.BundledCoroteZipPath);
+            string ver = "v1.0.0";
+            string verPath = Path.Combine(Paths.Cache, "corote.version");
+            if (File.Exists(verPath))
+            {
+                try
+                {
+                    string v = File.ReadAllText(verPath).Trim();
+                    if (v.Length > 0) ver = v;
+                }
+                catch { }
+            }
+            return new Dictionary<string, object>
+            {
+                { "id", HaruLauncher.Builds.CoroteId },
+                { "name", "Corote v1.0" },
+                { "author", "haruzitz (Six Apples)" },
+                { "source", "haru" },
+                { "exclusive", true },
+                { "featured", true },
+                { "bundled", bundled },
+                { "version", ver },
+                { "score", 99 },
+                { "fps", 60 },
+                { "stability", 0.99 },
+                { "reportedVramGb", 8 },
+                { "reportedRamGb", 16 },
+                { "status", "Playable" },
+                { "verified", true },
+                { "vendor", new List<string> { "amd", "nvidia" } },
+                { "os", "windows" },
+                { "repo", "haruzitz/Corote" },
+                { "repoUrl", "https://github.com/haruzitz/Corote" },
+                { "releasesUrl", "https://github.com/haruzitz/Corote/releases" },
+                { "summary", "Port oficial exclusivo do Six Apples Launcher — construído sobre VODKA v0.9.2 com DLSS 5 Neural Rendering (AMD + NVIDIA), 8 GB VRAM zero-warning, 6-core anti-stutter e atalho HOME deixando F6/F9 livres para o Six Apples Trainer." },
+                { "pros", new List<string>
+                    {
+                        bundled ? "Incluído neste instalador — instalação offline em segundos" : "Exclusivo Six Apples com vínculo automático ao Trainer v2.0.1",
+                        "DLSS 5 Neural Rendering unificado (AMD RDNA 3/4 + NVIDIA RTX)",
+                        "8 GB VRAM zero-warning (LARP_HAIR_TILED + LARP_CARD_POOL + auto-budget)",
+                        "6-Core anti-stutter (VIKING_PIPELINE_DROP_MS=3000 + HUD em HOME)"
+                    }
+                },
+                { "cons", new List<string> { "Requer sua própria cópia legal de GTA VI (game_scarlett_master.exe)" } },
+                { "sourceRank", 1 },
+                { "customInstall", true }
+            };
+        }
+
         private static Dictionary<string, object> HaruFeaturedBuild()
         {
             return new Dictionary<string, object>
@@ -306,7 +436,7 @@ namespace HaruLauncher
                 { "summary", "Build Clancy Larp com suporte a AMD. Requer os arquivos locais do jogo." },
                 { "pros", new List<string> { "AMD Radeon RX 6000 ou mais recente", "Joga com a cópia local do jogo" } },
                 { "cons", new List<string> { "Primeira execução prepara DirectX Agility e FSR" } },
-                { "sourceRank", 0 },
+                { "sourceRank", 2 },
                 { "customInstall", true }
             };
         }

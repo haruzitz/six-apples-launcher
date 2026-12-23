@@ -1683,6 +1683,13 @@ class ProfileTests
         // Uninstall preserving profiles keeps settings.json intact
         var unRes = Trainer.Uninstall(true);
         Check((bool)unRes["ok"] && !Trainer.Installed && File.Exists(Trainer.SettingsPath), "Uninstall preserves trainer user settings/profiles");
-        Console.WriteLine("Six Apples Trainer integration: install, idempotent sync, per-build toggle, F10 conflict scan, RSA+SHA256 update, rollback, uninstall-preserve-profiles passed");
+
+        // Corote flagship catalog, DMCA vodka redirect, and hardware cache checks
+        var corote = Catalog.CoroteFeaturedBuild();
+        Check((string)corote["id"] == Builds.CoroteId && (bool)corote["exclusive"], "Corote flagship build is marked exclusive");
+        Check(Updates.NormalizeRepoUrl("https://github.com/skuza-oss/vodka") == "https://git.gtahub.st/skuza/vodka", "Vodka DMCA repo redirects to git.gtahub.st");
+        var hw1 = Hardware.Report();
+        Check(hw1 != null && File.Exists(Path.Combine(Paths.State, "hardware-cache.json")), "Hardware report writes persistent hardware-cache.json");
+        Console.WriteLine("Six Apples Trainer integration + Corote flagship + hardware cache + vodka redirect passed");
     }
 }

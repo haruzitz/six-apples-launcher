@@ -31,23 +31,94 @@ namespace HaruLauncher
     public static class Hardware
     {
         private static Dictionary<string, object> _cache;
-        private static DateTime _cacheTime;
+        private static bool _refreshStarted;
         private static readonly object Sync = new object();
+
+        private static string CacheFilePath
+        {
+            get { return Path.Combine(Paths.State, "hardware-cache.json"); }
+        }
 
         public static Dictionary<string, object> Report()
         {
             lock (Sync)
             {
-                if (_cache != null && (DateTime.Now - _cacheTime).TotalMinutes < 2) return _cache;
+                if (_cache != null)
+                {
+                    _cache["ram"] = DetectRam();
+                    _cache["tier"] = Tier(_cache);
+                    return _cache;
+                }
+
+                Dictionary<string, object> disk = LoadDiskCache();
+                if (disk != null)
+                {
+                    disk["ram"] = DetectRam();
+                    disk["tier"] = Tier(disk);
+                    _cache = disk;
+                    if (!_refreshStarted)
+                    {
+                        _refreshStarted = true;
+                        System.Threading.ThreadPool.QueueUserWorkItem(delegate { RefreshStaticBackground(); });
+                    }
+                    return _cache;
+                }
+
                 _cache = Detect();
-                _cacheTime = DateTime.Now;
+                SaveDiskCache(_cache);
                 return _cache;
             }
         }
 
+        private static void RefreshStaticBackground()
+        {
+            try
+            {
+                Dictionary<string, object> fresh = Detect();
+                SaveDiskCache(fresh);
+                lock (Sync)
+                {
+                    fresh["ram"] = DetectRam();
+                    fresh["tier"] = Tier(fresh);
+                    _cache = fresh;
+                }
+            }
+            catch (Exception ex) { Log.Write("hw.refresh", ex.Message); }
+        }
+
+        private static Dictionary<string, object> LoadDiskCache()
+        {
+            try
+            {
+                string path = CacheFilePath;
+                if (!File.Exists(path)) return null;
+                Dictionary<string, object> data = Json.Obj(Json.Parse(File.ReadAllText(path)));
+                string cpuName = Json.Str(Json.PathGetRaw(data, "cpu.name"), "");
+                string gpuName = Json.Str(Json.PathGetRaw(data, "gpu.name"), "");
+                if (cpuName.Length == 0 || gpuName.Length == 0 || cpuName == "Desconhecido") return null;
+                return data;
+            }
+            catch { return null; }
+        }
+
+        private static void SaveDiskCache(Dictionary<string, object> report)
+        {
+            try
+            {
+                Paths.Ensure(Paths.State);
+                Dictionary<string, object> copy = new Dictionary<string, object>();
+                foreach (string k in new[] { "cpu", "gpu", "os", "disk", "features", "capturedAt" })
+                {
+                    if (report.ContainsKey(k)) copy[k] = report[k];
+                }
+                File.WriteAllText(CacheFilePath, Json.Serialize(copy));
+            }
+            catch { }
+        }
+
         public static void Invalidate()
         {
-            lock (Sync) { _cache = null; }
+            lock (Sync) { _cache = null; _refreshStarted = false; }
         }
 
         private static Dictionary<string, object> Detect()

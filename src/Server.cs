@@ -240,6 +240,8 @@ namespace HaruLauncher
                     return Kelvaroq.DetectStatus(ctx.Query.ContainsKey("refresh"));
                 case "POST /api/builds/detect-kelvaroq":
                     return Builds.DetectKelvaroq(Json.Str(Json.Opt(ctx.Body, "path"), ""));
+                case "POST /api/builds/install-corote":
+                    return Builds.InstallBundledCorote();
                 case "POST /api/builds/install":
                     return Builds.Install(Json.Str(Json.Opt(ctx.Body, "id"), ""),
                                           Json.Str(Json.Opt(ctx.Body, "name"), ""),

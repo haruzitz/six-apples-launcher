@@ -43,6 +43,7 @@ namespace HaruLauncher
         /// <summary>Dispara a verificacao em segundo plano (nao bloqueia a interface).</summary>
         public static void StartCheck(bool force)
         {
+            if (!force && Builds.GamePid != 0) return;
             lock (Sync)
             {
                 if (!force && DateTime.Now - _lastCheck < TimeSpan.FromMinutes(20)) return;
@@ -59,94 +60,39 @@ namespace HaruLauncher
         {
             try { Achievements.CheckUpdate(force); } catch { }
             try { LocalMods.StartUpdateCheck(force); } catch { }
-            List<Dictionary<string, object>> results = new List<Dictionary<string, object>>();
-
-            foreach (Dictionary<string, object> build in Builds.Installed())
+            List<Dictionary<string, object>> installed = Builds.Installed();
+            Dictionary<string, object>[] slots = new Dictionary<string, object>[installed.Count];
+            string vendor = Json.Str(Json.PathGetRaw(Hardware.Report(), "gpu.vendor"), "").ToLowerInvariant();
+            using (SemaphoreSlim sem = new SemaphoreSlim(4, 4))
             {
-                string id = Json.Str(Json.Opt(build, "id"), "");
-                if (id.Length == 0) continue;
-
-                Dictionary<string, object> status = new Dictionary<string, object>();
-                status["id"] = id;
-                status["name"] = Json.Str(Json.Opt(build, "name"), id);
-                status["version"] = Json.Str(Json.Opt(build, "version"), "");
-                status["repoUrl"] = Json.Str(Json.Opt(build, "repoUrl"), "");
-                status["updateState"] = "";
-
-                string repoUrl = NormalizeRepoUrl(Json.Str(Json.Opt(build, "repoUrl"), ""));
-                status["repoUrl"] = repoUrl;
-                string repo = OwnerRepo(repoUrl);
-                string gh, gHost, gRepo;
-                LocalMods.NormalizeRepoSpec("", repoUrl, out gh, out gHost, out gRepo);
-                bool isGitea = repo.Length == 0 && !string.IsNullOrEmpty(gHost) && !string.IsNullOrEmpty(gRepo);
-
-                if (repo.Length == 0 && !isGitea)
+                List<ManualResetEvent> events = new List<ManualResetEvent>();
+                for (int i = 0; i < installed.Count; i++)
                 {
-                    status["state"] = "no-repo";
-                    status["message"] = "Sem repositorio vinculado para comparar.";
-                    status["updateAvailable"] = false;
-                    results.Add(status);
-                    continue;
-                }
-
-                status["repo"] = isGitea ? (gHost + "/" + gRepo) : repo;
-                status["isGitea"] = isGitea;
-                status["giteaHost"] = gHost;
-                status["giteaRepo"] = gRepo;
-                Dictionary<string, object> release = Mods.LatestBuildReleaseAny(isGitea ? "" : repo, repoUrl, force);
-                if (release == null)
-                {
-                    status["state"] = "error";
-                    status["message"] = "Nao foi possivel consultar o repositorio.";
-                    status["updateAvailable"] = false;
-                    results.Add(status);
-                    continue;
-                }
-
-                string tag = Json.Str(Json.Opt(release, "tag_name"), "");
-                string resolvedHost = Json.Str(Json.Opt(release, "resolvedHost"), isGitea ? gHost : "github.com");
-                status["latest"] = tag;
-                status["resolvedHost"] = resolvedHost;
-
-                List<Dictionary<string, object>> rawAssets = Json.List(Json.Opt(release, "assets"));
-                status["rawAssets"] = rawAssets;
-                List<Dictionary<string, object>> assets = new List<Dictionary<string, object>>();
-                foreach (Dictionary<string, object> asset in rawAssets)
-                {
-                    string url = Json.Str(Json.Opt(asset, "browser_download_url"), "");
-                    if (url.Length == 0) continue;
-                    assets.Add(new Dictionary<string, object>
+                    int idx = i;
+                    Dictionary<string, object> build = installed[idx];
+                    ManualResetEvent done = new ManualResetEvent(false);
+                    events.Add(done);
+                    ThreadPool.QueueUserWorkItem(delegate
                     {
-                        { "name", Json.Str(Json.Opt(asset, "name"), Path.GetFileName(url)) },
-                        { "url", url },
-                        { "size", Json.Lng(Json.Opt(asset, "size"), 0) },
-                        { "digest", Json.Str(Json.Opt(asset, "digest"), "") }
+                        sem.Wait();
+                        try { slots[idx] = CheckSingleBuild(build, vendor, force); }
+                        catch { }
+                        finally { sem.Release(); done.Set(); }
                     });
                 }
-                status["assets"] = assets;
-
-                string vendor = Json.Str(Json.PathGetRaw(Hardware.Report(), "gpu.vendor"), "").ToLowerInvariant();
-                Builds.BuildPackagePlan mainPlan = Builds.SelectBuildPackage(rawAssets, vendor, true, Builds.IsLarpCity(repo, repoUrl));
-                if (mainPlan != null) status["mainAsset"] = mainPlan.DisplayName;
-
-                string current = Json.Str(Json.Opt(status, "version"), "");
-                bool available = tag.Length > 0 && (current.Length == 0 || CompareTags(tag, current) > 0);
-                status["updateAvailable"] = available;
-
-                if (available)
+                if (events.Count > 0)
                 {
-                    status["state"] = "update";
-                    status["message"] = current.Length == 0
-                        ? "Versao " + tag + " disponivel (versao local desconhecida)."
-                        : "Nova versao: " + tag + " (voce tem " + current + ").";
+                    foreach (ManualResetEvent ev in events)
+                    {
+                        ev.WaitOne(25000);
+                        ev.Dispose();
+                    }
                 }
-                else
-                {
-                    status["state"] = "ok";
-                    status["message"] = tag.Length > 0 ? "Atualizado (" + tag + ")." : "Sem release publicada.";
-                }
-
-                results.Add(status);
+            }
+            List<Dictionary<string, object>> results = new List<Dictionary<string, object>>();
+            for (int i = 0; i < slots.Length; i++)
+            {
+                if (slots[i] != null) results.Add(slots[i]);
             }
 
             Dictionary<string, Dictionary<string, object>> next = new Dictionary<string, Dictionary<string, object>>();
@@ -168,6 +114,89 @@ namespace HaruLauncher
 
             Log.Write("updates", "verificacao concluida: " + results.Count + " builds");
             return results;
+        }
+
+        private static Dictionary<string, object> CheckSingleBuild(Dictionary<string, object> build, string vendor, bool force)
+        {
+            string id = Json.Str(Json.Opt(build, "id"), "");
+            if (id.Length == 0) return null;
+
+            Dictionary<string, object> status = new Dictionary<string, object>();
+            status["id"] = id;
+            status["name"] = Json.Str(Json.Opt(build, "name"), id);
+            status["version"] = Json.Str(Json.Opt(build, "version"), "");
+            status["updateState"] = "";
+
+            string repoUrl = NormalizeRepoUrl(Json.Str(Json.Opt(build, "repoUrl"), ""));
+            status["repoUrl"] = repoUrl;
+            string repo = OwnerRepo(repoUrl);
+            string gh, gHost, gRepo;
+            LocalMods.NormalizeRepoSpec("", repoUrl, out gh, out gHost, out gRepo);
+            bool isGitea = repo.Length == 0 && !string.IsNullOrEmpty(gHost) && !string.IsNullOrEmpty(gRepo);
+
+            if (repo.Length == 0 && !isGitea)
+            {
+                status["state"] = "no-repo";
+                status["message"] = "Sem repositorio vinculado para comparar.";
+                status["updateAvailable"] = false;
+                return status;
+            }
+
+            status["repo"] = isGitea ? (gHost + "/" + gRepo) : repo;
+            status["isGitea"] = isGitea;
+            status["giteaHost"] = gHost;
+            status["giteaRepo"] = gRepo;
+            Dictionary<string, object> release = Mods.LatestBuildReleaseAny(isGitea ? "" : repo, repoUrl, force);
+            if (release == null)
+            {
+                status["state"] = "error";
+                status["message"] = "Nao foi possivel consultar o repositorio.";
+                status["updateAvailable"] = false;
+                return status;
+            }
+
+            string tag = Json.Str(Json.Opt(release, "tag_name"), "");
+            string resolvedHost = Json.Str(Json.Opt(release, "resolvedHost"), isGitea ? gHost : "github.com");
+            status["latest"] = tag;
+            status["resolvedHost"] = resolvedHost;
+
+            List<Dictionary<string, object>> rawAssets = Json.List(Json.Opt(release, "assets"));
+            status["rawAssets"] = rawAssets;
+            List<Dictionary<string, object>> assets = new List<Dictionary<string, object>>();
+            foreach (Dictionary<string, object> asset in rawAssets)
+            {
+                string url = Json.Str(Json.Opt(asset, "browser_download_url"), "");
+                if (url.Length == 0) continue;
+                assets.Add(new Dictionary<string, object>
+                {
+                    { "name", Json.Str(Json.Opt(asset, "name"), Path.GetFileName(url)) },
+                    { "url", url },
+                    { "size", Json.Lng(Json.Opt(asset, "size"), 0) },
+                    { "digest", Json.Str(Json.Opt(asset, "digest"), "") }
+                });
+            }
+            status["assets"] = assets;
+
+            Builds.BuildPackagePlan mainPlan = Builds.SelectBuildPackage(rawAssets, vendor, true, Builds.IsLarpCity(repo, repoUrl));
+            if (mainPlan != null) status["mainAsset"] = mainPlan.DisplayName;
+
+            string current = Json.Str(Json.Opt(status, "version"), "");
+            bool available = tag.Length > 0 && (current.Length == 0 || CompareTags(tag, current) > 0);
+            status["updateAvailable"] = available;
+
+            if (available)
+            {
+                status["state"] = "update";
+                status["message"] = current.Length == 0
+                    ? "Versao " + tag + " disponivel (versao local desconhecida)."
+                    : "Nova versao: " + tag + " (voce tem " + current + ").";
+            }
+            else
+            {
+                status["state"] = "ok";
+                status["message"] = tag.Length > 0 ? "Atualizado (" + tag + ")." : "Sem release publicada.";
+            }
+            return status;
         }
 
         /// <summary>Vincula (ou troca) o repositorio de uma build instalada.</summary>
@@ -201,10 +230,12 @@ namespace HaruLauncher
             return result;
         }
 
-        private static string NormalizeRepoUrl(string url)
+        public static string NormalizeRepoUrl(string url)
         {
             string u = (url ?? "").Trim();
             string low = u.TrimEnd('/').ToLowerInvariant();
+            if (low == "https://github.com/skuza-oss/vodka")
+                return "https://git.gtahub.st/skuza/vodka";
             if (low == "https://git.gtahub.st/bybogdy/victory-bogdy" ||
                 low == "https://github.com/bybogdy/victory-bogdy")
                 return "https://git.victorybogdy.com/victory-bogdy/victory-bogdy";

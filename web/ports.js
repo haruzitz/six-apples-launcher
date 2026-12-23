@@ -2,9 +2,9 @@ function portCover(item,picker=false){
  const b=state.builds.find(x=>x.id===item.id)||item;
  const pt=document.documentElement.lang.startsWith('pt');
  const t=(en,br)=>pt?br:en;
- const ids=['kelvaroq-private','vodka-0-6-3','larpcity','gimzzy-4-5-update','jaxe','larp-dilih','cnf','oceandrive','victory-xmem','darner','revictory','mandy','vesper','miranda','victory-bogdy','pw-vodka','pw-minixs','pw-cnf','pw-larp-amd','pw-larp-xmem','pw-victory-bogdy','pw-gimmzy','pw-victory-xmem','pw-justcity','clancy'];
+ const ids=['corote','kelvaroq-private','vodka-0-6-3','larpcity','gimzzy-4-5-update','jaxe','larp-dilih','cnf','oceandrive','victory-xmem','darner','revictory','mandy','vesper','miranda','victory-bogdy','pw-vodka','pw-minixs','pw-cnf','pw-larp-amd','pw-larp-xmem','pw-victory-bogdy','pw-gimmzy','pw-victory-xmem','pw-justcity','clancy'];
  const i=ids.indexOf(b.id);
- const n=i>=0?i:b.id==='kelvaroq'?0:b.id==='vodka-custom'?1:Array.from(b.id).reduce((v,c)=>(v*31+c.charCodeAt(0))%ids.length,0);
+ const n=b.isCorote||b.id==='corote'?0:(i>=0?(i===0?0:i-1):b.id==='kelvaroq'?0:b.id==='vodka-custom'?1:Array.from(b.id).reduce((v,c)=>(v*31+c.charCodeAt(0))%25,0));
  const local=state.sessions?.[b.id], st=Number(b.stability);
  let stat=t('No data yet','Sem dados'),tip=t('Illustrative game artwork','Imagem ilustrativa do jogo');
  if(local?.total){

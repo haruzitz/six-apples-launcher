@@ -113,13 +113,14 @@ function vendorLabel(v) {
 }
 
 function portPhotoIndex(id) {
-  const ids = ['kelvaroq-private','vodka-0-6-3','larpcity','gimzzy-4-5-update','jaxe','larp-dilih','cnf','oceandrive','victory-xmem','darner','revictory','mandy','vesper','miranda','victory-bogdy','pw-vodka','pw-minixs','pw-cnf','pw-larp-amd','pw-larp-xmem','pw-victory-bogdy','pw-gimmzy','pw-victory-xmem','pw-justcity','clancy'];
+  const ids = ['corote','kelvaroq-private','vodka-0-6-3','larpcity','gimzzy-4-5-update','jaxe','larp-dilih','cnf','oceandrive','victory-xmem','darner','revictory','mandy','vesper','miranda','victory-bogdy','pw-vodka','pw-minixs','pw-cnf','pw-larp-amd','pw-larp-xmem','pw-victory-bogdy','pw-gimmzy','pw-victory-xmem','pw-justcity','clancy'];
   if (!id) return -1;
+  if (id === 'corote') return 0;
   const idx = ids.indexOf(id);
-  if (idx >= 0) return idx;
+  if (idx >= 0) return idx === 0 ? 0 : idx - 1;
   if (id === 'kelvaroq') return 0;
   if (id === 'vodka-custom') return 1;
-  return Array.from(String(id)).reduce((v, c) => (v * 31 + c.charCodeAt(0)) % ids.length, 0);
+  return Array.from(String(id)).reduce((v, c) => (v * 31 + c.charCodeAt(0)) % 25, 0);
 }
 
 /* ------------------------------ profiles ------------------------------ */
@@ -376,6 +377,7 @@ async function pollLiveSync() {
     const prevRev = state.lastSyncRevision;
     const wasPlaying = state.liveSync?.isPlaying;
     state.liveSync = data;
+    document.body.classList.toggle('is-playing', !!data.isPlaying);
     state.autoBackup = data.autoSaveBackup !== false;
     if (data.activeSave) state.activeSave = data.activeSave;
 
@@ -511,16 +513,17 @@ function loadView(view) {
 
 async function loadHome() {
   try {
-    state.hardware = await api('/api/hardware');
-    renderHardwareSummary();
-  } catch (e) { console.error(e); }
-  try {
-    const [status, savesData, localData, gfxData] = await Promise.all([
+    const [hwData, status, savesData, localData, gfxData] = await Promise.all([
+      api('/api/hardware').catch(() => null),
       api('/api/status'),
       api('/api/saves').catch(() => null),
       api('/api/local-mods').catch(() => null),
       api('/api/graphics/overview?build=' + encodeURIComponent(state.selectedBuild || '')).catch(() => null)
     ]);
+    if (hwData) {
+      state.hardware = hwData;
+      renderHardwareSummary();
+    }
     state.sessions = status.sessions || {};
     state.installedBuilds = status.builds || [];
     state.multiplayer = status.multiplayer || [];
@@ -541,10 +544,108 @@ async function loadHome() {
     if (!document.querySelector('#homeBuilds details[open]')) renderHomeBuilds(state.installedBuilds);
     renderHeroNote();
     renderHeroShowcase();
+    renderCoroteSpotlight();
     if (window.refreshHomeQuickCards) window.refreshHomeQuickCards();
     renderUpdates();
     loadUpdates();
   } catch (e) {}
+}
+
+function findInstalledCorote() {
+  return (state.installedBuilds || []).find(b => b.isCorote || b.id === 'corote' || /(?:^|[\\/])corote\.exe$/i.test(String(b.exe || ''))) || null;
+}
+
+function renderCoroteSpotlight() {
+  const containers = [document.getElementById('coroteSpotlight'), document.getElementById('coroteBuildsBanner')].filter(Boolean);
+  if (!containers.length) return;
+  const catalogEntry = (state.builds || []).find(b => b.id === 'corote') || {};
+  const installed = findInstalledCorote();
+  const isExeReady = !!(installed && installed.exeExists);
+  const isActive = !!(isExeReady && state.selectedBuild === installed.id);
+  const bundled = !!catalogEntry.bundled;
+  const ver = (installed && installed.version) || catalogEntry.version || 'v1.0.0';
+
+  const html = `
+    <div class="corote-spotlight-row">
+      <div class="corote-spotlight-copy">
+        <div class="corote-spotlight-badges">
+          <span class="corote-badge-exclusive">★ ${esc(tr('SIX APPLES EXCLUSIVE', 'EXCLUSIVO SIX APPLES'))}</span>
+          ${bundled
+            ? `<span class="corote-badge-included">✓ ${esc(tr('Included in launcher', 'Incluído no launcher'))}</span>`
+            : `<span class="corote-badge-included">${esc(tr('Official flagship port', 'Port oficial de destaque'))}</span>`}
+          <span class="badge ok">${esc(ver)}</span>
+          ${isActive ? `<span class="badge pink">${esc(tr('ACTIVE NOW', 'ATIVO AGORA'))}</span>` : ''}
+        </div>
+        <h3 class="corote-spotlight-title">COROTE ${esc(ver)} · ${esc(tr('Flagship GTA VI PC Port', 'Port Oficial Six Apples'))}</h3>
+        <p class="corote-spotlight-desc">${esc(tr(
+          'Built on VODKA v0.9.2 with unified AMD + NVIDIA DLSS 5 Neural Rendering, 8 GB VRAM zero-warning engine, 6-core anti-stutter & HOME HUD shortcut (F6/F9 free for Six Apples Trainer v2.0.1).',
+          'Baseado no VODKA v0.9.2 com DLSS 5 Neural Rendering unificado (AMD + NVIDIA), motor 8 GB VRAM sem aviso, anti-stutter para 6 núcleos e HUD em HOME (deixando F6/F9 livres para o Six Apples Trainer v2.0.1).'
+        ))}</p>
+        <div class="corote-feature-pills">
+          <span>DLSS 5 AMD + NVIDIA</span>
+          <span>8 GB VRAM Zero-Warning</span>
+          <span>6-Core Anti-Stutter</span>
+          <span>HUD: HOME · Menu: F10</span>
+          <span>Trainer v2.0.1 (F6)</span>
+        </div>
+      </div>
+      <div class="corote-spotlight-actions">
+        ${!isExeReady
+          ? `<button type="button" class="primary-btn js-corote-install">⚡ ${esc(bundled ? tr('Install Corote (Included)', 'Instalar Corote (Incluído)') : tr('Install Corote v1.0', 'Instalar Corote v1.0'))}</button>`
+          : isActive
+            ? `<button type="button" class="primary-btn js-corote-open-trainer">Six Apples Trainer (F6)</button>`
+            : `<button type="button" class="primary-btn js-corote-activate">${esc(tr('Activate & Play Corote', 'Ativar e Jogar Corote'))}</button>`}
+        <button type="button" class="outline-btn small js-corote-open-gfx">${esc(tr('Graphics & F10', 'Gráficos & F10'))}</button>
+        <a class="ghost-btn small" href="https://github.com/haruzitz/Corote" target="_blank" style="text-decoration:none">GitHub</a>
+      </div>
+    </div>`;
+
+  for (const box of containers) {
+    box.hidden = false;
+    box.innerHTML = html;
+    box.querySelector('.js-corote-install')?.addEventListener('click', async ev => {
+      const btn = ev.currentTarget;
+      btn.disabled = true;
+      btn.textContent = tr('Installing Corote…', 'Instalando Corote…');
+      try {
+        const res = await api('/api/builds/install-corote', { method: 'POST', body: {} });
+        if (!res.ok) {
+          toast(res.error || tr('Failed to install Corote.', 'Falha ao instalar o Corote.'), 'warn');
+        } else if (res.job && res.job.id) {
+          state.pendingBuild = { id: 'corote', name: 'Corote', version: res.version || '', repoUrl: res.repoUrl || 'https://github.com/haruzitz/Corote', archiveSha256: res.sha256 || '' };
+          state.pendingJobId = res.job.id;
+          state.pendingArchive = res.archive || '';
+          toast(tr('Downloading Corote release…', 'Baixando release do Corote…'), 'ok');
+          startPolling();
+        } else {
+          toast(res.message || tr('Corote installed!', 'Corote instalado!'), 'ok');
+          state.selectedBuild = 'corote';
+          await loadHome();
+          await loadBuilds();
+        }
+      } catch (e) {
+        toast(tr('Failed to install Corote.', 'Falha ao instalar o Corote.'), 'err');
+      } finally {
+        btn.disabled = false;
+        renderCoroteSpotlight();
+      }
+    });
+    box.querySelector('.js-corote-activate')?.addEventListener('click', () => {
+      if (installed) {
+        state.selectedBuild = installed.id;
+        renderHeroShowcase();
+        renderHeroNote();
+        renderCoroteSpotlight();
+        launchBuild(installed.id, false);
+      }
+    });
+    box.querySelector('.js-corote-open-trainer')?.addEventListener('click', () => {
+      document.querySelector('.tab[data-view="trainer"]')?.click();
+    });
+    box.querySelector('.js-corote-open-gfx')?.addEventListener('click', () => {
+      document.querySelector('.tab[data-view="graphics"]')?.click();
+    });
+  }
 }
 
 function splitPortDisplayTitle(rawName) {
@@ -1040,6 +1141,7 @@ async function loadBuilds(force) {
     state.recommendation = data.recommendation || {};
     state.buildsLoadedAt = Date.now();
     renderBuilds();
+    renderCoroteSpotlight();
     if (!document.querySelector("#homeBuilds details[open]")) renderHomeBuilds(state.installedBuilds);
     renderHeroShowcase();
     loadBenchmark();
@@ -1088,9 +1190,9 @@ function renderBuilds() {
   }
 
   const sourceInfo = [
+    { id: 'haru', label: tr('★ Six Apples Exclusive & Picks', '★ Exclusivo & Destaques Six Apples') },
     { id: 'portwatch', label: 'PortWatch' },
-    { id: 'activity', label: 'actiVIty' },
-    { id: 'haru', label: 'Destaques Six Apples' }
+    { id: 'activity', label: 'actiVIty' }
   ];
   const sourceGroups = sourceInfo
     .filter(source => sourceFilter === 'all' || source.id === sourceFilter)
@@ -1127,16 +1229,17 @@ function renderBuilds() {
     const cons = (build.cons || []).slice(0, 1).map(c => `<li>${esc(c)}</li>`).join('');
 
     return `
-    <div class="card ${build.id === bestId ? 'best' : ''}" data-id="${esc(build.id)}" data-launch-id="${esc(launchId)}">
+    <div class="card ${build.exclusive ? 'exclusive-flagship' : ''} ${build.id === bestId ? 'best' : ''}" data-id="${esc(build.id)}" data-launch-id="${esc(launchId)}">
       ${portCover(build)}
       <div class="card-head">
         <div>
           <div class="card-title">${esc(build.name)}</div>
           <div class="card-author">${esc(build.author || '')} · ${esc(sourceLabel)}</div>
         </div>
-        ${build.verified ? '<span class="badge ok">verificado</span>' : '<span class="badge dim">estimado</span>'}
+        ${build.exclusive ? '<span class="corote-badge-exclusive">★ EXCLUSIVO</span>' : (build.verified ? '<span class="badge ok">verificado</span>' : '<span class="badge dim">estimado</span>')}
       </div>
       <div class="chip-row">${vendors}${metrics}</div>
+      ${build.exclusive ? `<div class="chip-row"><span class="corote-badge-included">${esc(build.bundled ? tr('Included in launcher · Offline install', 'Incluído no launcher · Instalação offline') : tr('Official flagship port · Trainer v2.0.1 ready', 'Port oficial · Pronto para Trainer v2.0.1'))}</span></div>` : ''}
       ${isKelvaroq && isInstalled ? '<div class="chip-row"><span class="badge ok">Integrado · Saves, Mods e Conquistas</span></div>' : ''}
       ${isKelvaroq && !isInstalled && build.comingSoon ? '<div class="chip-row"><span class="badge warn">Playtest fechado · Em breve</span></div>' : ''}
       ${downloadPick === build ? '<div class="chip-row"><span class="badge ok">Candidata a baixar · dados publicados</span></div>' : ''}
@@ -1232,7 +1335,7 @@ function renderBuilds() {
 
 function canInstallAndPlay(build) {
   if (!build) return false;
-  if (build.id === 'clancy') return true;
+  if (build.id === 'corote' || build.id === 'clancy') return true;
   const repo = String(build.repo || '').trim();
   const url = String(build.repoUrl || '').trim().replace(/\/$/, '');
   const rel = String(build.releasesUrl || '').trim().replace(/\/$/, '');
@@ -1249,6 +1352,18 @@ async function downloadBuildRelease(build) {
 
 async function installFeaturedBuild(build, autoPlay = false) {
   if (state.pendingBuild) { toast('Aguarde a instalação em andamento.', 'warn'); return; }
+  if (build && build.id === 'corote' && build.bundled) {
+    try {
+      const res = await api('/api/builds/install-corote', { method: 'POST', body: {} });
+      if (!res.ok) { toast(res.error || 'Falha ao instalar o Corote.', 'warn'); return; }
+      toast(res.message || 'Corote instalado!', 'ok');
+      state.selectedBuild = 'corote';
+      await loadHome();
+      await loadBuilds();
+      if (autoPlay) launchBuild('corote', false);
+    } catch { toast('Falha ao instalar o Corote.', 'err'); }
+    return;
+  }
   state.pendingBuild = { id: build.id };
   try {
     const res = await api('/api/builds/release', { method: 'POST', body: { id: build.id, install: true } });
@@ -1532,10 +1647,11 @@ document.getElementById('showNewMods').onclick = () => {
 document.getElementById('seenMods').onclick = () => markSeen(state.mods.filter(unseen));
 
 function checkModNews() {
+  if (document.hidden || state.liveSync?.isPlaying) return;
   if (!modLoading && Date.now() - lastModCheck >= (modRetry ? 5 : 30) * 60000) loadMods(true);
 }
-setTimeout(checkModNews, 1000);
-setInterval(checkModNews, 60000);
+setTimeout(checkModNews, 8000);
+setInterval(checkModNews, 180000);
 window.addEventListener('focus', checkModNews);
 document.getElementById('launcherLanguage').addEventListener('change', () => setTimeout(newsBadge, 0));
 
@@ -3901,17 +4017,17 @@ function renderOptimizerPage() {
   syncLanguagePill();
   loadCommunityLive(false);
   pollLiveSync();
-  setInterval(pollLiveSync, 4000);
-  setInterval(() => loadCommunityLive(false), 5 * 60 * 1000);
+  setInterval(pollLiveSync, 6000);
+  setInterval(() => { if (!document.hidden && !state.liveSync?.isPlaying) loadCommunityLive(false); }, 5 * 60 * 1000);
 
   await loadHome();
   refreshReadiness();
   refreshWarmup();
   await loadBuilds();
   setInterval(() => {
-    if (state.liveSync?.isPlaying && document.hidden) return;
+    if (document.hidden || state.liveSync?.isPlaying) return;
     loadHome();
-  }, 20000);
+  }, 45000);
 })();
 
 /* ------------------------------ achievements ------------------------------ */

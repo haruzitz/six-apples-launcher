@@ -682,9 +682,10 @@ namespace HaruLauncher
             long total = 0;
             try
             {
-                foreach (string f in Directory.GetFiles(dir, "*", SearchOption.AllDirectories))
+                DirectoryInfo root = new DirectoryInfo(dir);
+                foreach (FileInfo fi in root.EnumerateFiles("*", SearchOption.AllDirectories))
                 {
-                    try { total += new FileInfo(f).Length; } catch { }
+                    try { total += fi.Length; } catch { }
                 }
             }
             catch { }

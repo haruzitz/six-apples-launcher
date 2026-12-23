@@ -133,8 +133,8 @@ async function graphics(body){
  }catch(e){box.textContent=e.message;vVersion=''}finally{vBusy=false}
 }
 video.ontoggle=()=>graphics();
-function poll(){if(!document.hidden){refresh();graphics()}}
+function poll(){if(!document.hidden&&document.getElementById('view-keys')?.classList.contains('active')){refresh();graphics()}}
 document.querySelector('#tabStrip').addEventListener('click',poll);
 window.addEventListener('focus',poll);window.addEventListener('language-ready',poll);
-setInterval(poll,1800);
+setInterval(poll,4000);
 })();

@@ -181,7 +181,7 @@
  window.addEventListener('focus',load);
  document.querySelectorAll('[data-view=mods],[data-view=online]').forEach(b=>b.addEventListener('click',load));
  document.querySelector('#view-home').addEventListener('click',()=>setTimeout(load,200));
- setInterval(load,8000);setTimeout(load,600);
+ setInterval(()=>{if(!document.hidden&&!state.liveSync?.isPlaying)load()},15000);setTimeout(load,600);
 })();
 (()=>{
  const panel=document.querySelector('#nativeSettings'),list=panel.querySelector('#nativeList'),
@@ -304,5 +304,5 @@
  window.addEventListener('language-ready',sync);
  window.addEventListener('focus',sync);
  document.querySelector('#view-graphics').addEventListener('click',()=>setTimeout(sync,120));
- setInterval(sync,2500);setTimeout(sync,900);
+ setInterval(()=>{if(!document.hidden&&document.getElementById('view-graphics')?.classList.contains('active'))sync()},5000);setTimeout(sync,900);
 })();

@@ -40,6 +40,12 @@ foreach ($a in $baselineAssets) {
   }
   Copy-Item -LiteralPath $cacheFile -Destination "$stage/cache/$($a.Name)" -Force
 }
+if(Test-Path -LiteralPath 'cache/corote-win64.zip'){
+  Copy-Item -LiteralPath 'cache/corote-win64.zip' -Destination "$stage/cache/corote-win64.zip" -Force
+  if(Test-Path -LiteralPath 'cache/corote.version'){
+    Copy-Item -LiteralPath 'cache/corote.version' -Destination "$stage/cache/corote.version" -Force
+  }
+}
 foreach($file in 'app.js','language.js','appearance.js','keys.js','essentials.js','setup.js','start.js','ports.js','pt.js','trainer.js'){
  node .pack/node_modules/terser/bin/terser "web/$file" -c -m -o "$stage/web/$file"
  if($LASTEXITCODE){throw "Minification failed: $file"}

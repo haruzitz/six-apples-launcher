@@ -740,7 +740,7 @@ namespace HaruLauncher
                     {
                         try { MemoryPanel("sample", false); }
                         catch (Exception e) { Log.Write("ram", e.Message); }
-                    }, null, 10000, 10000);
+                    }, null, 20000, 20000);
                 }
             }
         }
@@ -1669,29 +1669,66 @@ namespace HaruLauncher
             return folders;
         }
 
+        private static readonly HashSet<string> PipelineInFlight = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         public static Dictionary<string, object> PipelineStatus(string buildId)
         {
             string cacheKey = buildId ?? "";
             bool gameRunning = Builds.GamePid != 0;
+            Dictionary<string, object> known = null;
+            bool shouldRefresh = false;
+
             lock (RamLock)
             {
                 object[] cached;
                 if (PipelineCache.TryGetValue(cacheKey, out cached))
                 {
                     DateTime at = (DateTime)cached[0];
-                    if (gameRunning || (DateTime.UtcNow - at).TotalSeconds < 60)
+                    known = (Dictionary<string, object>)cached[1];
+                    if (!gameRunning && (DateTime.UtcNow - at).TotalMinutes >= 5)
+                        shouldRefresh = true;
+                }
+                else if (!gameRunning)
+                {
+                    shouldRefresh = true;
+                }
+
+                if (shouldRefresh && !PipelineInFlight.Contains(cacheKey))
+                {
+                    PipelineInFlight.Add(cacheKey);
+                    string targetId = buildId;
+                    string keyCopy = cacheKey;
+                    ThreadPool.QueueUserWorkItem(delegate
                     {
-                        return (Dictionary<string, object>)cached[1];
-                    }
+                        Dictionary<string, object> computed = ComputePipelineStatus(targetId);
+                        lock (RamLock)
+                        {
+                            PipelineCache[keyCopy] = new object[] { DateTime.UtcNow, computed };
+                            PipelineInFlight.Remove(keyCopy);
+                        }
+                    });
                 }
             }
 
+            if (known != null) return known;
+            return new Dictionary<string, object>
+            {
+                { "folders", new List<Dictionary<string, object>>() },
+                { "totalSize", 0L },
+                { "totalFiles", 0L },
+                { "lastActivity", "" },
+                { "compiling", false },
+                { "fastSkipped", true }
+            };
+        }
+
+        private static Dictionary<string, object> ComputePipelineStatus(string buildId)
+        {
             Dictionary<string, object> result = new Dictionary<string, object>();
             List<Dictionary<string, object>> folders = new List<Dictionary<string, object>>();
             long totalSize = 0;
             long totalFiles = 0;
             DateTime newest = DateTime.MinValue;
-            SearchOption opt = gameRunning ? SearchOption.TopDirectoryOnly : SearchOption.AllDirectories;
 
             foreach (string folder in PipelineFolders(buildId))
             {
@@ -1700,17 +1737,20 @@ namespace HaruLauncher
                 DateTime lastWrite = DateTime.MinValue;
                 try
                 {
-                    foreach (string file in Directory.GetFiles(folder, "*", opt))
+                    DirectoryInfo di = new DirectoryInfo(folder);
+                    if (di.Exists)
                     {
-                        try
+                        foreach (FileInfo info in di.EnumerateFiles("*", SearchOption.AllDirectories))
                         {
-                            var info = new FileInfo(file);
-                            count++;
-                            size += info.Length;
-                            DateTime write = info.LastWriteTime;
-                            if (write > lastWrite) lastWrite = write;
+                            try
+                            {
+                                count++;
+                                size += info.Length;
+                                DateTime write = info.LastWriteTime;
+                                if (write > lastWrite) lastWrite = write;
+                            }
+                            catch { }
                         }
-                        catch { }
                     }
                 }
                 catch { }
@@ -1731,12 +1771,7 @@ namespace HaruLauncher
             result["totalFiles"] = totalFiles;
             result["lastActivity"] = newest == DateTime.MinValue ? "" : newest.ToString("o", CultureInfo.InvariantCulture);
             result["compiling"] = newest != DateTime.MinValue && (DateTime.Now - newest).TotalMinutes < 5;
-            result["fastSkipped"] = gameRunning;
-
-            lock (RamLock)
-            {
-                PipelineCache[cacheKey] = new object[] { DateTime.UtcNow, result };
-            }
+            result["fastSkipped"] = false;
             return result;
         }
 

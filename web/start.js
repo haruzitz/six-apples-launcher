@@ -137,7 +137,7 @@
        photo:'assets/photo-14.jpg',
        tag:t('MOD MENU · F6','MOD MENU · F6'),
        title:'Six Apples Trainer',
-       sub:t('v1.0.0 · Synced across ports','v1.0.0 · Integrado e sincronizado nos ports')
+       sub:t('v2.0.1 · 5,900+ items · Snow & Seasons','v2.0.1 · 5.900+ itens · 2.957 previews · Neve & Estações')
      }
    ];
 
@@ -269,7 +269,7 @@
 
  el('tabStrip').addEventListener('click',online);
  el('launcherLanguage').addEventListener('change',()=>{quick();online()});
- setInterval(()=>{if(el('view-online').classList.contains('active'))online()},800);
+ setInterval(()=>{if(!document.hidden&&el('view-online').classList.contains('active'))online()},2500);
  modal.addEventListener('close',()=>modal.classList.remove('library'));
  modal.addEventListener('cancel',e=>{if(document.body.classList.contains('starting')&&!modal.classList.contains('library'))e.preventDefault()});
  boot().finally(()=>{

@@ -205,5 +205,5 @@ function showCache(result, id, wasRunning) {
    finally{busy=false}
  }
  trim.onclick=()=>update('trim');auto.onclick=()=>update('auto');
- setInterval(()=>update(),5000);setTimeout(()=>update(),100);
+ setInterval(()=>{if(!document.hidden&&!state.liveSync?.isPlaying)update()},10000);setTimeout(()=>update(),100);
 })();

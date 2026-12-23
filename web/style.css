@@ -88,7 +88,7 @@ body {
   padding: 12px 22px;
   background: linear-gradient(180deg, rgba(58, 21, 80, 0.85), rgba(21, 10, 36, 0.72));
   border-bottom: 1px solid var(--line);
-  backdrop-filter: blur(10px);
+  backdrop-filter: none;
   flex: 0 0 auto;
 }
 
@@ -714,7 +714,7 @@ body {background:linear-gradient(155deg,var(--bg-1),var(--bg-0) 60%)}
 .tabstrip .tab.active {color:var(--pink);background:linear-gradient(transparent,#ffffff0c)}
 .tabstrip .tab:hover,.card:hover {background:var(--bg-2)}
 .hero {min-height:0;margin-bottom:14px;border-radius:16px}
-.hero-bg {background:linear-gradient(90deg,#040924aa 30%,transparent 73%),url(assets/vice.png) center 54%/cover;filter:var(--sky);animation:coast 18s ease-in-out infinite alternate}
+.hero-bg {background:linear-gradient(90deg,#040924aa 30%,transparent 73%),url(assets/vice.png) center 54%/cover;filter:var(--sky)}
 .hero-bg:after {display:none}
 .hero-inner {display:block;padding:clamp(22px,2.4vw,42px)}
 .hero-copy h1 {background:none;color:white;font:italic 900 clamp(40px,5.1vw,86px)/1 Impact,"Segoe UI",sans-serif;letter-spacing:.01em;filter:drop-shadow(0 3px 3px #050822)}
@@ -1114,7 +1114,7 @@ body.starting{background:black}
   border-radius: 50%;
   background: #42f59b;
   box-shadow: 0 0 10px #42f59b;
-  animation: livePulse 2s ease-in-out infinite;
+  animation: none;
 }
 @keyframes livePulse {
   0%, 100% { transform: scale(1); opacity: 1; }
@@ -1148,7 +1148,7 @@ body.starting{background:black}
   color: #fff;
   font-weight: 700;
   box-shadow: 0 0 18px rgba(255, 62, 138, 0.45);
-  animation: topUpdateGlow 2.2s ease-in-out infinite;
+  animation: none;
 }
 .top-pill.update-pill.is-checking {
   opacity: 0.72;
@@ -2524,3 +2524,105 @@ body.starting{background:black}
 .trainer-card-title { display: flex; align-items: center; gap: 8px; font-size: 16px; }
 .trainer-card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 #trainerTabBadge { background: rgba(116,214,82,.22); color: #8ee070; border: 1px solid rgba(116,214,82,.45); font-size: 10px; padding: 1px 6px; border-radius: 999px; margin-left: 4px; font-weight: 700; }
+
+/* Pause decorative animations while a game is running */
+body.is-playing .live-dot,
+body.is-playing #btnTopLauncherUpdate,
+body.is-playing .corote-spotlight::before {
+  animation: none !important;
+}
+
+/* Corote v1.0 Exclusive Flagship Spotlight */
+.corote-spotlight {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(255, 110, 155, 0.55);
+  background:
+    radial-gradient(circle at 88% 20%, rgba(255, 92, 145, 0.22), transparent 46%),
+    radial-gradient(circle at 12% 85%, rgba(86, 210, 255, 0.14), transparent 48%),
+    linear-gradient(135deg, rgba(24, 16, 40, 0.96), rgba(14, 20, 32, 0.96));
+  margin-bottom: 14px;
+  padding: 18px 20px;
+}
+.corote-spotlight[hidden] { display: none; }
+.corote-spotlight-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.corote-spotlight-copy { flex: 1; min-width: 280px; }
+.corote-spotlight-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.corote-badge-exclusive {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.9px;
+  text-transform: uppercase;
+  color: #160916;
+  background: linear-gradient(90deg, #ff7eb3, #ffc46b);
+}
+.corote-badge-included {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  color: #96f2a6;
+  background: rgba(74, 214, 109, 0.16);
+  border: 1px solid rgba(74, 214, 109, 0.45);
+}
+.corote-spotlight-title {
+  margin: 0;
+  font-family: var(--font-head);
+  font-size: 24px;
+  letter-spacing: 1.2px;
+  color: #fff;
+}
+.corote-spotlight-desc {
+  margin: 6px 0 10px;
+  font-size: 13px;
+  color: #d6dce8;
+  line-height: 1.48;
+  max-width: 780px;
+}
+.corote-feature-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.corote-feature-pills span {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 6px;
+  color: #eef3fb;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.corote-spotlight-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.card.exclusive-flagship {
+  border-color: rgba(255, 118, 162, 0.68);
+  background:
+    radial-gradient(circle at 95% 8%, rgba(255, 110, 155, 0.18), transparent 44%),
+    linear-gradient(160deg, rgba(28, 18, 44, 0.94), rgba(16, 20, 30, 0.96));
+  box-shadow: 0 8px 28px rgba(255, 86, 140, 0.14);
+}

@@ -77,6 +77,7 @@ namespace HaruLauncher
             {
                 try
                 {
+                    Builds.AutoProvisionBundledCoroteIfEmpty();
                     HealInstalledModsPaths();
                     Reconcile("startup");
                     SyncModsToAllBuilds("startup");
