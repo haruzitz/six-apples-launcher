@@ -1693,7 +1693,9 @@ class ProfileTests
 
         // VISE & Mod System regression tests
         ViseAndModSystemTests();
-        Console.WriteLine("Six Apples Trainer integration + Corote flagship + hardware cache + vodka redirect + VISE/mod fixes passed");
+        // Resolution (LARP_RESOLUTION) & Corote runtime provisioning regression tests
+        ResolutionAndCoroteRuntimeTests();
+        Console.WriteLine("Six Apples Trainer integration + Corote flagship + hardware cache + vodka redirect + VISE/mod + resolution/runtime fixes passed");
     }
 
     static void ViseAndModSystemTests()
@@ -1812,5 +1814,125 @@ class ProfileTests
             vMods, vScripts, vPlugins, vRoot, vBuild, vAdd, new System.Collections.Generic.List<string>(), false, true, false });
         Check(vPlugins.Count == 0 && vMods.Count == 0 && vScripts.Count == 0, "LiveSync skips VISE core files owned by EnsureViseRuntime");
         Console.WriteLine("VISE & mod system regression tests passed");
+    }
+
+    static void ResolutionAndCoroteRuntimeTests()
+    {
+        var flags = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+        var cfgVodka = typeof(Builds).GetMethod("ConfigureVodkaForProfileWithPrefix", flags);
+        var isD3dAtLeast = typeof(Builds).GetMethod("IsD3D12CoreAtLeast", flags);
+        var pipeLine = typeof(Optimizer).GetMethod("PipelineLine", flags);
+        Check(cfgVodka != null && isD3dAtLeast != null && pipeLine != null, "Reflection located resolution/runtime helper methods");
+
+        var hw = new Map { { "gpu", new Map { { "name", "AMD Radeon RX 7600" }, { "vendor", "amd" }, { "vramMb", 8192 } } } };
+
+        // 1. Stock vodka.exe & corote.exe receive LARP_RESOLUTION when configured, and omit it on default
+        foreach (string exeName in new[] { "vodka.exe", "corote.exe" })
+        {
+            string stockRoot = Path.Combine(Paths.Builds, "test-stock-" + Path.GetFileNameWithoutExtension(exeName));
+            string stockExe = Path.Combine(stockRoot, "bin", exeName);
+            Touch(stockExe);
+            string stockIni = Path.Combine(stockRoot, "data", "7952987A", "settings.ini");
+            Touch(stockIni);
+
+            File.WriteAllText(stockIni, "[picture]\nresolution = 2560x1440\n");
+            var psiSet = new ProcessStartInfo(stockExe) { UseShellExecute = false };
+            psiSet.EnvironmentVariables["LARP_RESOLUTION"] = "stale";
+            cfgVodka.Invoke(null, new object[] { psiSet, hw, stockRoot, "LARP_" });
+            Check(psiSet.EnvironmentVariables["LARP_RESOLUTION"] == "2560x1440", exeName + " passes LARP_RESOLUTION=2560x1440");
+
+            File.WriteAllText(stockIni, "[picture]\nresolution = default\n");
+            var psiDef = new ProcessStartInfo(stockExe) { UseShellExecute = false };
+            psiDef.EnvironmentVariables["LARP_RESOLUTION"] = "stale";
+            cfgVodka.Invoke(null, new object[] { psiDef, hw, stockRoot, "LARP_" });
+            Check(string.IsNullOrEmpty(psiDef.EnvironmentVariables["LARP_RESOLUTION"]), exeName + " removes LARP_RESOLUTION when set to default");
+
+            File.WriteAllText(stockIni, "[picture]\nframe_rate = 60\n");
+            var psiOmit = new ProcessStartInfo(stockExe) { UseShellExecute = false };
+            psiOmit.EnvironmentVariables["LARP_RESOLUTION"] = "stale";
+            cfgVodka.Invoke(null, new object[] { psiOmit, hw, stockRoot, "LARP_" });
+            Check(string.IsNullOrEmpty(psiOmit.EnvironmentVariables["LARP_RESOLUTION"]), exeName + " removes LARP_RESOLUTION when omitted");
+        }
+
+        // 2. External custom (vodka-custom) also receives LARP_RESOLUTION
+        string customRoot = Path.Combine(Paths.Builds, Id);
+        string customExe = Path.Combine(customRoot, "vodka-custom.exe");
+        Touch(customExe);
+        string customIni = Path.Combine(customRoot, "data", "7952987A", "settings.ini");
+        Touch(customIni);
+        File.WriteAllText(customIni, "[picture]\nresolution = 2560x1440\n");
+        var psiCustom = new ProcessStartInfo(customExe) { UseShellExecute = false };
+        cfgVodka.Invoke(null, new object[] { psiCustom, hw, customRoot, "LARP_" });
+        Check(psiCustom.EnvironmentVariables["LARP_RESOLUTION"] == "2560x1440", "vodka-custom passes LARP_RESOLUTION=2560x1440");
+
+        // 3. Graphics.SaveQuickOption updates settings.ini & settings.xml resolution without altering motionBlur,
+        //    and normalizes upscaler=taa -> off on VODKA-schema builds
+        string coroteRoot = Path.Combine(Paths.Builds, "corote");
+        string coroteExe = Path.Combine(coroteRoot, "bin", "corote.exe");
+        Touch(coroteExe);
+        string coroteXml = Path.Combine(coroteRoot, "data", "7952987A", "storage", "settings", "settings.xml");
+        Touch(coroteXml);
+        File.WriteAllText(coroteXml, "<settings><video><resolutionFullscreen>3840x2160</resolutionFullscreen><resolutionWindowed>1920x1080</resolutionWindowed></video><graphics><motionBlur value=\"true\"/></graphics></settings>");
+        string coroteIni = Path.Combine(coroteRoot, "data", "7952987A", "settings.ini");
+        Touch(coroteIni);
+        File.WriteAllText(coroteIni, "[picture]\nframe_rate = 60\n");
+
+        var qRes = Graphics.SaveQuickOption("corote", "resolution", "2560x1440");
+        Check((bool)qRes["ok"] && (string)qRes["value"] == "2560x1440", "SaveQuickOption resolution succeeded");
+        string updatedXml = File.ReadAllText(coroteXml);
+        Check(updatedXml.Contains("<resolutionFullscreen>2560x1440</resolutionFullscreen>") &&
+              updatedXml.Contains("<resolutionWindowed>2560x1440</resolutionWindowed>") &&
+              updatedXml.Contains("<motionBlur value=\"true\"/>"),
+              "SaveQuickOption resolution updates settings.xml cleanly while preserving motionBlur");
+        Check(File.ReadAllText(coroteIni).Contains("resolution = 2560x1440"), "SaveQuickOption resolution updates settings.ini");
+
+        var qUp = Graphics.SaveQuickOption("corote", "upscaler", "taa");
+        Check((bool)qUp["ok"] && (string)qUp["value"] == "off", "SaveQuickOption normalizes upscaler=taa to off for VODKA/Corote schema");
+        Check(File.ReadAllText(coroteIni).Contains("upscaler = off"), "SaveQuickOption writes upscaler = off into settings.ini");
+
+        // 4. IsD3D12CoreAtLeast checks real 1.620.2 DLL when available, rejects missing/dummy files
+        string dummyD3d = Path.Combine(Paths.Cache, "dummy-d3d12core.dll");
+        Touch(dummyD3d);
+        File.WriteAllText(dummyD3d, "not a pe");
+        Check(!(bool)isD3dAtLeast.Invoke(null, new object[] { dummyD3d, 620 }), "IsD3D12CoreAtLeast rejects non-PE dummy file");
+        Check(!(bool)isD3dAtLeast.Invoke(null, new object[] { Path.Combine(Paths.Cache, "missing-d3d12core.dll"), 620 }), "IsD3D12CoreAtLeast rejects missing file");
+
+        string realD3d = @"d:\GTAVI\HaruLauncher\builds\vodka-sixapples\bin\D3D12\D3D12Core.dll";
+        if (!File.Exists(realD3d)) realD3d = @"d:\GTAVI\HaruLauncher\builds\clancy\bin\D3D12\D3D12Core.dll";
+        string realSdl = @"d:\GTAVI\HaruLauncher\builds\vodka-sixapples\bin\SDL3.dll";
+        if (File.Exists(realD3d))
+        {
+            Check((bool)isD3dAtLeast.Invoke(null, new object[] { realD3d, 620 }), "IsD3D12CoreAtLeast accepts real D3D12Core.dll 1.620.2");
+
+            // 5. PreparePortDependencies offline local-seeding for Corote (no scripts/get-runtimes.ps1)
+            string donorBin = Path.Combine(Paths.Builds, "donor-seed", "bin");
+            Directory.CreateDirectory(Path.Combine(donorBin, "D3D12"));
+            File.Copy(realD3d, Path.Combine(donorBin, "D3D12", "D3D12Core.dll"), true);
+            byte[] bigDummy = new byte[120000];
+            if (File.Exists(realSdl)) File.Copy(realSdl, Path.Combine(donorBin, "SDL3.dll"), true);
+            else File.WriteAllBytes(Path.Combine(donorBin, "SDL3.dll"), bigDummy);
+            Directory.CreateDirectory(Path.Combine(donorBin, "fsr"));
+            File.WriteAllBytes(Path.Combine(donorBin, "fsr", "amd_fidelityfx_loader_dx12.dll"), bigDummy);
+            Directory.CreateDirectory(Path.Combine(donorBin, "xess"));
+            File.WriteAllBytes(Path.Combine(donorBin, "xess", "libxess.dll"), bigDummy);
+
+            string targetCorote = Path.Combine(Paths.Builds, "corote-seed-test");
+            string targetExe = Path.Combine(targetCorote, "bin", "corote.exe");
+            Touch(targetExe);
+            string depWarn = Builds.PreparePortDependencies("corote", targetCorote, targetExe);
+            Check(string.IsNullOrEmpty(depWarn), "PreparePortDependencies offline seed returned no warning: " + depWarn);
+            Check((bool)isD3dAtLeast.Invoke(null, new object[] { Path.Combine(targetCorote, "bin", "D3D12", "D3D12Core.dll"), 620 }), "PreparePortDependencies seeded D3D12Core.dll >= 620");
+            Check(File.Exists(Path.Combine(targetCorote, "bin", "SDL3.dll")), "PreparePortDependencies seeded SDL3.dll");
+            Check(File.Exists(Path.Combine(targetCorote, "bin", "fsr", "amd_fidelityfx_loader_dx12.dll")), "PreparePortDependencies seeded FSR loader");
+            Check(File.Exists(Path.Combine(targetCorote, "bin", "xess", "libxess.dll")), "PreparePortDependencies seeded XeSS");
+        }
+
+        // 6. Optimizer.PipelineLine captures 0x887E0003 D3D12 error into WarmupState()["error"]
+        pipeLine.Invoke(null, new object[] { "Error: The D3D12 SDK version configuration of the host exe is invalid. (0x887E0003)" });
+        string capturedErr = (string)Optimizer.WarmupState()["error"];
+        Check(!string.IsNullOrEmpty(capturedErr) && capturedErr.Contains("0x887E0003") && capturedErr.Contains("D3D12"),
+              "PipelineLine captures D3D12 0x887E0003 error message: " + capturedErr);
+
+        Console.WriteLine("Resolution (LARP_RESOLUTION) & Corote runtime regression tests passed");
     }
 }

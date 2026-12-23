@@ -1778,7 +1778,7 @@ namespace HaruLauncher
         private static readonly object WarmSync = new object();
         private static PipelineProcess compiler;
         private static Timer warmWatchTimer;
-        private static string warmupBuild = "", warmStatus = "aguardando", warmMode = "balanced", warmUnit = "pipelines";
+        private static string warmupBuild = "", warmStatus = "aguardando", warmMode = "balanced", warmUnit = "pipelines", lastPipelineError = "";
         private static int planned, pending, madeCount, warmSeededCount;
         private static long offset;
         private static bool canceled, flushed, stopAfterFlush, queuedHasTotal;
@@ -1956,6 +1956,28 @@ namespace HaruLauncher
                 catch { }
             }
 
+            if (line.StartsWith("Error:", StringComparison.OrdinalIgnoreCase))
+            {
+                string errMsg = line.Substring(6).Trim();
+                if (errMsg.IndexOf("0x887E0003", StringComparison.OrdinalIgnoreCase) >= 0)
+                    lastPipelineError = "D3D12 Agility SDK 1.620.2 ausente ou inválido (0x887E0003)";
+                else if (errMsg.Length > 0)
+                    lastPipelineError = errMsg.Length > 140 ? errMsg.Substring(0, 140) : errMsg;
+            }
+            else if (line.IndexOf(" ERROR ", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                     line.IndexOf("0x887E0003", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                if (line.IndexOf("0x887E0003", StringComparison.OrdinalIgnoreCase) >= 0)
+                    lastPipelineError = "D3D12 Agility SDK 1.620.2 ausente ou inválido (0x887E0003)";
+                else if (string.IsNullOrEmpty(lastPipelineError))
+                {
+                    int idx = line.IndexOf(" ERROR ", StringComparison.OrdinalIgnoreCase);
+                    string errMsg = idx >= 0 ? line.Substring(idx + 7).Trim() : line;
+                    if (errMsg.Length > 0)
+                        lastPipelineError = errMsg.Length > 140 ? errMsg.Substring(0, 140) : errMsg;
+                }
+            }
+
             Match queue = QueueCount.Match(line);
             if (queue.Success && int.TryParse(queue.Groups[1].Value, out planned))
             {
@@ -2087,7 +2109,10 @@ namespace HaruLauncher
             compiler.Dispose();
             compiler = null;
             if (canceled) warmStatus = "cancelado";
-            else if (exit != 0 && !(flushed && stopAfterFlush)) warmStatus = "falhou · código " + exit;
+            else if (exit != 0 && !(flushed && stopAfterFlush))
+                warmStatus = string.IsNullOrEmpty(lastPipelineError)
+                    ? ("falhou · código " + exit)
+                    : ("falhou · código " + exit + " — " + lastPipelineError);
             else if (!flushed) warmStatus = "encerrado sem confirmação";
             else
             {
@@ -2112,6 +2137,7 @@ namespace HaruLauncher
                     { "mode", warmMode }, { "unit", warmUnit }, { "seededCount", warmSeededCount },
                     { "elapsedSeconds", elapsed }, { "etaSeconds", eta },
                     { "queued", planned }, { "pending", pending },
+                    { "error", lastPipelineError },
                     { "confirmed", flushed && compiler == null && warmStatus == "concluído" }
                 };
             }
@@ -2165,9 +2191,16 @@ namespace HaruLauncher
                     if (!isKelvaroq)
                     {
                         Builds.PreparePortDependencies(buildId, root, exe);
+                        if (Builds.IsCoroteBuild(buildId, exe) || Builds.IsVodkaSchemaBuild(buildId, exe))
+                        {
+                            string d3dCoreCheck = Path.Combine(Path.GetDirectoryName(exe), "D3D12", "D3D12Core.dll");
+                            if (!Builds.IsD3D12CoreAtLeast(d3dCoreCheck, 620))
+                                throw new IOException("Runtime DirectX 12 Agility SDK 1.620.2 (D3D12\\D3D12Core.dll) não encontrado e não pôde ser baixado. Verifique sua conexão com a internet e tente novamente.");
+                        }
                         Graphics.SyncForLaunch(buildId);
                     }
                     offset = planned = pending = madeCount = 0;
+                    lastPipelineError = "";
                     canceled = flushed = stopAfterFlush = queuedHasTotal = false;
                     warmMode = normMode;
                     warmUnit = (usePrepareCli || prefix == "KELVAROQ_") ? "shaders" : "pipelines";

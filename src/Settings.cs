@@ -987,6 +987,42 @@ namespace HaruLauncher
             return res;
         }
 
+        internal static void UpdateStorageSettingsXmlResolution(int width, int height)
+        {
+            if (width <= 0 || height <= 0) return;
+            try
+            {
+                List<string> xmlFiles = new List<string>();
+                string vaultXml = Path.Combine(Paths.Saves, "shared", "7952987A", "storage", "settings", "settings.xml");
+                if (File.Exists(vaultXml)) xmlFiles.Add(vaultXml);
+                if (Directory.Exists(Paths.Builds))
+                {
+                    foreach (string buildDir in Directory.GetDirectories(Paths.Builds))
+                    {
+                        string bXml = Path.Combine(buildDir, "data", "7952987A", "storage", "settings", "settings.xml");
+                        if (File.Exists(bXml)) xmlFiles.Add(bXml);
+                    }
+                }
+                string resText = width.ToString(CultureInfo.InvariantCulture) + "x" + height.ToString(CultureInfo.InvariantCulture);
+                foreach (string file in xmlFiles)
+                {
+                    try
+                    {
+                        string content = File.ReadAllText(file, Encoding.UTF8);
+                        string updated = content;
+                        updated = Regex.Replace(updated, "(<resolutionFullscreen>)[^<]*(</resolutionFullscreen>)", "${1}" + resText + "${2}", RegexOptions.IgnoreCase);
+                        updated = Regex.Replace(updated, "(<resolutionWindowed>)[^<]*(</resolutionWindowed>)", "${1}" + resText + "${2}", RegexOptions.IgnoreCase);
+                        if (updated != content)
+                        {
+                            File.WriteAllText(file, updated, new UTF8Encoding(false));
+                        }
+                    }
+                    catch (Exception ex) { Log.Write("settings.xml", file + " -> " + ex.Message); }
+                }
+            }
+            catch { }
+        }
+
         internal static void SanitizeStorageSettingsXml(int width, int height, bool motionBlur, bool vrs)
         {
             SanitizeStorageSettingsXml(width, height, motionBlur, vrs, false);
@@ -1067,10 +1103,27 @@ namespace HaruLauncher
                     return res;
                 }
 
+                if (string.Equals(key, "upscaler", StringComparison.OrdinalIgnoreCase))
+                {
+                    bool isVodkaSchema = Builds.IsVodkaSchemaBuild(buildId, null);
+                    if (isVodkaSchema && string.Equals(cleanVal, "taa", StringComparison.OrdinalIgnoreCase))
+                        cleanVal = "off";
+                    else if (!isVodkaSchema && string.Equals(cleanVal, "off", StringComparison.OrdinalIgnoreCase))
+                        cleanVal = "taa";
+                }
+
                 Dictionary<string, string> changes = new Dictionary<string, string>();
                 changes[key] = cleanVal;
 
                 LiveSync.PropagateSettingsFromLauncher(buildId, "settings", changes);
+                if (string.Equals(key, "resolution", StringComparison.OrdinalIgnoreCase) &&
+                    Regex.IsMatch(cleanVal, @"^\d{3,5}x\d{3,5}$"))
+                {
+                    string[] dims = cleanVal.Split('x');
+                    int rw = 0, rh = 0;
+                    if (dims.Length == 2 && int.TryParse(dims[0], out rw) && int.TryParse(dims[1], out rh) && rw > 0 && rh > 0)
+                        UpdateStorageSettingsXmlResolution(rw, rh);
+                }
                 res["ok"] = true;
                 res["key"] = key;
                 res["value"] = cleanVal;

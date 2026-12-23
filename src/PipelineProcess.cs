@@ -158,6 +158,28 @@ namespace HaruLauncher
             return Start(exe, buildId, root, game, prefix, selfExits, usePrepareCli, "balanced");
         }
 
+        private static bool BinarySupportsPrepareConsole(string exe)
+        {
+            if (string.IsNullOrEmpty(exe) || !File.Exists(exe)) return false;
+            try
+            {
+                using (var stream = File.OpenRead(exe))
+                {
+                    byte[] bytes = new byte[131072];
+                    int n;
+                    string tail = "";
+                    while ((n = stream.Read(bytes, 0, bytes.Length)) > 0)
+                    {
+                        string data = tail + Encoding.ASCII.GetString(bytes, 0, n);
+                        if (data.Contains("Match the console selected for gameplay")) return true;
+                        tail = data.Substring(Math.Max(0, data.Length - 64));
+                    }
+                }
+            }
+            catch { }
+            return false;
+        }
+
         public static PipelineProcess Start(string exe, string buildId, string root, string game, string prefix, bool selfExits, bool usePrepareCli, string mode)
         {
             string normMode = (mode ?? "balanced").Trim().ToLowerInvariant();
@@ -275,7 +297,8 @@ namespace HaruLauncher
             }
             else if (usePrepareCli)
             {
-                command = new StringBuilder("\"" + exe + "\" prepare-shaders --prepare-mode " + normMode + " --jobs " + workers.ToString(System.Globalization.CultureInfo.InvariantCulture) + " \"" + prepareTarget + "\"");
+                bool passConsole = Builds.IsCoroteBuild(buildId, exe) || BinarySupportsPrepareConsole(exe);
+                command = new StringBuilder("\"" + exe + "\" prepare-shaders" + (passConsole ? " --console " + consoleArg : "") + " --prepare-mode " + normMode + " --jobs " + workers.ToString(System.Globalization.CultureInfo.InvariantCulture) + " \"" + prepareTarget + "\"");
             }
             else
             {

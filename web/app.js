@@ -3287,13 +3287,19 @@ function renderGraphicsOverview() {
       key: 'resolution',
       titlePt: 'Resolução da tela',
       titleEn: 'Output resolution',
-      descPt: 'Tamanho em que o jogo desenha a janela. Resolução menor aumenta bastante o FPS. Em padrão, acompanha o perfil do console.',
-      descEn: 'Target rendering output resolution. Lower resolutions boost frame rates significantly.',
+      descPt: 'No Series X, deixar em padrão renderiza em 4K (3840×2160) e reduz para o monitor. Escolha a resolução real do monitor (ex.: 2560×1440 ou 1920×1080) para enviar LARP_RESOLUTION e renderizar direto sem downscale 4K.',
+      descEn: 'On Series X, leaving default renders at 4K (3840×2160) and downscales to your monitor. Pick your native monitor resolution (e.g. 2560×1440 or 1920×1080) to pass LARP_RESOLUTION directly without 4K downscaling.',
       options: [
-        ['default', tr('Console default', 'A do console (padrão)')],
+        ['default', tr('Console default (4K on Series X)', 'Padrão do console (4K no Series X)')],
         ['1280x720', '1280×720 (HD)'],
+        ['1600x900', '1600×900 (HD+)'],
         ['1920x1080', '1920×1080 (Full HD)'],
+        ['1920x1200', '1920×1200 (16:10)'],
+        ['2560x1080', '2560×1080 (Ultrawide)'],
         ['2560x1440', '2560×1440 (2K QHD)'],
+        ['2560x1600', '2560×1600 (16:10 QHD+)'],
+        ['3440x1440', '3440×1440 (UWQHD)'],
+        ['3840x1600', '3840×1600 (UW4K)'],
         ['3840x2160', '3840×2160 (4K UHD)']
       ]
     },
@@ -3327,26 +3333,28 @@ function renderGraphicsOverview() {
       key: 'upscaler',
       titlePt: 'Tecnologia de Upscaling',
       titleEn: 'Upscaler technology',
-      descPt: 'DLSS para placas NVIDIA RTX; FSR para AMD Radeon e GTX; XeSS ou TAA como alternativa universal.',
-      descEn: 'Use DLSS on NVIDIA RTX GPUs, FSR on AMD Radeon/GTX, or XeSS/TAA.',
+      descPt: 'DLSS para placas NVIDIA RTX; FSR para AMD Radeon e GTX; XeSS ou TAA/Desligado como alternativa nativa.',
+      descEn: 'Use DLSS on NVIDIA RTX GPUs, FSR on AMD Radeon/GTX, or XeSS/Off (native TAA).',
       options: [
         ['fsr', 'AMD FSR 3'],
         ['dlss', 'NVIDIA DLSS'],
         ['xess', 'Intel XeSS'],
-        ['taa', 'TAA Nativo']
+        ['off', tr('Off / Native TAA', 'Desligado / TAA Nativo')]
       ]
     },
     {
       key: 'upscaler_mode',
-      titlePt: 'Qualidade do Upscaler',
-      titleEn: 'Upscaler quality mode',
-      descPt: 'Equilíbrio oferece ótimo ganho de FPS com boa nitidez; Desempenho alivia placas de 6–8 GB.',
-      descEn: 'Balanced gives strong FPS gains with crisp image; Performance relieves 6–8 GB GPUs.',
+      titlePt: 'Qualidade do Upscaler (resolução interna)',
+      titleEn: 'Upscaler quality (internal render scale)',
+      descPt: 'Define a resolução interna de renderização em relação à resolução da tela acima. Equilíbrio entrega ótimo FPS com boa nitidez; Desempenho alivia placas de 6–8 GB.',
+      descEn: 'Controls internal render resolution relative to the output resolution above. Balanced gives strong FPS gains; Performance relieves 6–8 GB GPUs.',
       options: [
         ['native', tr('Native AA', 'Nativo (máxima nitidez)')],
+        ['ultra quality', tr('Ultra Quality', 'Ultra Qualidade')],
         ['quality', tr('Quality', 'Qualidade')],
         ['balanced', tr('Balanced', 'Equilíbrio')],
-        ['performance', tr('Performance', 'Desempenho')]
+        ['performance', tr('Performance', 'Desempenho')],
+        ['ultra performance', tr('Ultra Performance', 'Ultra Desempenho')]
       ]
     },
     {
@@ -3377,7 +3385,8 @@ function renderGraphicsOverview() {
   const rowsBox = document.getElementById('gfxQuickRows');
   if (!rowsBox) return;
   rowsBox.innerHTML = quickDefs.map(def => {
-    const cur = String(vals[def.key] ?? def.options[0][0]);
+    let cur = String(vals[def.key] ?? def.options[0][0]);
+    if (def.key === 'upscaler' && cur.toLowerCase() === 'taa') cur = 'off';
     const hasCur = def.options.some(([v]) => v === cur);
     const opts = hasCur ? def.options : [[cur, cur + ' (F10)'], ...def.options];
     return `<div class="gfx-qrow">

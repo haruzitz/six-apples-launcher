@@ -1211,71 +1211,366 @@ namespace HaruLauncher
             throw new IOException("Formato de pacote nao suportado para instalacao: " + Path.GetExtension(packagePath));
         }
 
+        internal static string RuntimesVaultDir
+        {
+            get { return Path.Combine(Paths.Cache, "runtimes"); }
+        }
+
+        private sealed class RuntimeFileSpec
+        {
+            public string DestName;
+            public string SourceEntry;
+            public string Sha256;
+            public RuntimeFileSpec(string destName, string sourceEntry, string sha256)
+            {
+                DestName = destName;
+                SourceEntry = sourceEntry;
+                Sha256 = sha256;
+            }
+        }
+
+        private sealed class RuntimeComponentSpec
+        {
+            public string Id;
+            public string SubDir;
+            public string ArchiveUrl;
+            public string ArchiveSha256;
+            public string BaseUrl;
+            public string PrimaryFile;
+            public int MinD3dMinor;
+            public RuntimeFileSpec[] Files;
+        }
+
+        private static readonly RuntimeComponentSpec[] CoreVodkaRuntimes = new RuntimeComponentSpec[]
+        {
+            new RuntimeComponentSpec
+            {
+                Id = "D3D12",
+                SubDir = "D3D12",
+                ArchiveUrl = "https://api.nuget.org/v3-flatcontainer/microsoft.direct3d.d3d12/1.620.2/microsoft.direct3d.d3d12.1.620.2.nupkg",
+                ArchiveSha256 = "70489669C2BBEAF318B62D72B0AC3E753D521387BFC848C9763791C4E920BFCC",
+                PrimaryFile = "D3D12Core.dll",
+                MinD3dMinor = 620,
+                Files = new RuntimeFileSpec[]
+                {
+                    new RuntimeFileSpec("D3D12Core.dll", "build/native/bin/x64/D3D12Core.dll", "70A6D47D335B4A15180544C01A35B84474522A369DC582D85FE057313A3AEAA0"),
+                    new RuntimeFileSpec("LICENSE.txt", "LICENSE.txt", "C30B054818F141F016901BBB6260069BED3BDB0EE30BBAD52F389258EC1A50AF"),
+                    new RuntimeFileSpec("LICENSE-CODE.txt", "LICENSE-CODE.txt", "903DF5512F7D02609FED0C780A9B704F5A3EEB6E4D84EBE42A29845C81899A3C")
+                }
+            },
+            new RuntimeComponentSpec
+            {
+                Id = "SDL3",
+                SubDir = "",
+                ArchiveUrl = "https://github.com/libsdl-org/SDL/releases/download/release-3.4.20/SDL3-3.4.20-win32-x64.zip",
+                ArchiveSha256 = "368BED8B24E44AD9EA372990814F2343FCFB9E468ABB7F8F4A3BC146C7304752",
+                PrimaryFile = "SDL3.dll",
+                Files = new RuntimeFileSpec[]
+                {
+                    new RuntimeFileSpec("SDL3.dll", "SDL3.dll", "66844F10251CC1C10619ED5D8E4E3224F564900EE6D69BA87D63DE782ADDAE40"),
+                    new RuntimeFileSpec("sdl3-license.txt", "LICENSE.txt", "1C040B8271B37E5076359F8FD54240E371114112924D2DF81EF87C7D6A1DFDFD")
+                }
+            },
+            new RuntimeComponentSpec
+            {
+                Id = "FSR",
+                SubDir = "fsr",
+                BaseUrl = "https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/raw/7539ae8b6568ad29ed78a753404351daf3b5cca7/Kits/FidelityFX",
+                PrimaryFile = "amd_fidelityfx_loader_dx12.dll",
+                Files = new RuntimeFileSpec[]
+                {
+                    new RuntimeFileSpec("amd_fidelityfx_loader_dx12.dll", "signedbin/amd_fidelityfx_loader_dx12.dll", "E2191D3C0828BE45EB8AFFD4E3EC0378F2293ADC345B772A7170EDCF3B021ECB"),
+                    new RuntimeFileSpec("amd_fidelityfx_upscaler_dx12.dll", "signedbin/amd_fidelityfx_upscaler_dx12.dll", "AAD4FCCCCB29084A655F9A4F9F613BD22C8C03FB4A0F8840148CC6543B4CCACE"),
+                    new RuntimeFileSpec("amd_fidelityfx_framegeneration_dx12.dll", "signedbin/amd_fidelityfx_framegeneration_dx12.dll", "E6843252F58B0341A0D80F6A20BC0D840643EE95BC48C22CAC08745344577BB6"),
+                    new RuntimeFileSpec("LICENSE.md", "docs/license.md", "32357259B965D6A8001E9E508BA60EDA6034027C5923A7D226FFBAFF813C2BFB")
+                }
+            },
+            new RuntimeComponentSpec
+            {
+                Id = "XeSS",
+                SubDir = "xess",
+                ArchiveUrl = "https://github.com/intel/xess/releases/download/v3.0.2/XeSS_SDK_3.0.2.zip",
+                ArchiveSha256 = "88B8A373F30E33F3558A77A93E634F11B8132FC3047EA1A8EDEEAD32B8471990",
+                PrimaryFile = "libxess.dll",
+                Files = new RuntimeFileSpec[]
+                {
+                    new RuntimeFileSpec("libxess.dll", "bin/libxess.dll", "251659DD84A3E84DE67C886A4186E01F3ECA49B00641906FE38BB6B807E5D5B7"),
+                    new RuntimeFileSpec("libxess_fg.dll", "bin/libxess_fg.dll", "EC5E0C65E075570C6EDE72618BB666D0BE0C2E10B2EA9762C0FE8CB8E375AB27"),
+                    new RuntimeFileSpec("libxell.dll", "bin/libxell.dll", "D2030DCD694FDA8F2EC7E044B13E6DB8F0B56D4BA9113A5EFAD334E3F3DED8C7"),
+                    new RuntimeFileSpec("LICENSE.txt", "LICENSE.txt", "784BE42C39A4A4D03CF85D88E15E59D75828FCA773CE45B8DBFFFBD7EAF208DF")
+                }
+            },
+            new RuntimeComponentSpec
+            {
+                Id = "DLSS",
+                SubDir = "dlss",
+                BaseUrl = "https://github.com/NVIDIA/DLSS/raw/9981c6350dc58c0ce21f024fd65e31e851c31689",
+                PrimaryFile = "nvngx_dlss.dll",
+                Files = new RuntimeFileSpec[]
+                {
+                    new RuntimeFileSpec("nvngx_dlss.dll", "lib/Windows_x86_64/rel/nvngx_dlss.dll", "D00B5B0AB29C3CA101B70C3A5ECB3A01B7EF33766A3383A28A18623083E6123E"),
+                    new RuntimeFileSpec("LICENSE.txt", "LICENSE.txt", "D4216E39EBEF5F9B50A6712EBB37BEEB5379862A67733A9999C651F21592AAF0")
+                }
+            },
+            new RuntimeComponentSpec
+            {
+                Id = "Streamline",
+                SubDir = "streamline",
+                ArchiveUrl = "https://github.com/NVIDIA-RTX/Streamline/releases/download/v2.14.16/streamline-sdk-v2.14.16.zip",
+                ArchiveSha256 = "32041E51DB0CAB709A271B72A352281B690C2ABBD669A827809401A5DD23956B",
+                PrimaryFile = "sl.interposer.dll",
+                Files = new RuntimeFileSpec[]
+                {
+                    new RuntimeFileSpec("sl.interposer.dll", "bin/x64/sl.interposer.dll", "B1D7395AEBD7B9722841D64DCF7433680020B6A8E421F851C16D5BA0C2182EDF"),
+                    new RuntimeFileSpec("sl.common.dll", "bin/x64/sl.common.dll", "38EEA3B4209AFC455636EA372B5933D65FCC13BECEC6C84D101DCFC4D8648F75"),
+                    new RuntimeFileSpec("sl.dlss_g.dll", "bin/x64/sl.dlss_g.dll", "3ED9538DF724993BEA8A050195A6A78B9C8C8A566D5B05ADE477AAB3C390E90F"),
+                    new RuntimeFileSpec("sl.reflex.dll", "bin/x64/sl.reflex.dll", "443577E869352436FF7EC8F4D9C90418D3E95368436CE219261E0F4F07A38122"),
+                    new RuntimeFileSpec("sl.pcl.dll", "bin/x64/sl.pcl.dll", "5698C38E722318681F215C9FE68E45B9BEDD51378ACC699D8EEE26E961E57770"),
+                    new RuntimeFileSpec("nvngx_dlssg.dll", "bin/x64/nvngx_dlssg.dll", "8D59D49B36410DD6B62FEF2503A5871D347415BD85D943FA0848563A95DD50C7")
+                }
+            }
+        };
+
+        internal static bool IsD3D12CoreAtLeast(string path, int minMinor)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(path) || !File.Exists(path)) return false;
+                FileVersionInfo fvi = FileVersionInfo.GetVersionInfo(path);
+                return fvi.FileMinorPart >= minMinor;
+            }
+            catch { return false; }
+        }
+
+        private static string ComputeFileSha256(string path)
+        {
+            using (System.Security.Cryptography.SHA256 sha = System.Security.Cryptography.SHA256.Create())
+            using (FileStream fs = File.OpenRead(path))
+            {
+                return BitConverter.ToString(sha.ComputeHash(fs)).Replace("-", "").ToLowerInvariant();
+            }
+        }
+
+        private static bool VerifyFileSha256(string path, string expectedHex)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(path) || !File.Exists(path) || string.IsNullOrEmpty(expectedHex)) return false;
+                return string.Equals(ComputeFileSha256(path), expectedHex, StringComparison.OrdinalIgnoreCase);
+            }
+            catch { return false; }
+        }
+
+        internal static bool NeedsVodkaCoreRuntimes(string id, string exePath)
+        {
+            if (string.Equals(id, "clancy", StringComparison.OrdinalIgnoreCase)) return false;
+            if (IsKelvaroqBuild(id, exePath)) return false;
+            return IsCoroteBuild(id, exePath) || IsVodkaSchemaBuild(id, exePath) || UsesLarpCliProtocol(id, exePath);
+        }
+
+        private static bool IsComponentPrimaryPresent(RuntimeComponentSpec spec, string folder)
+        {
+            string primaryPath = Path.Combine(folder, spec.PrimaryFile);
+            if (!File.Exists(primaryPath)) return false;
+            if (spec.MinD3dMinor > 0) return IsD3D12CoreAtLeast(primaryPath, spec.MinD3dMinor);
+            try { return new FileInfo(primaryPath).Length > 100000; }
+            catch { return false; }
+        }
+
+        private static void CopyComponentFiles(RuntimeComponentSpec spec, string srcDir, string destDir)
+        {
+            Paths.Ensure(destDir);
+            foreach (RuntimeFileSpec f in spec.Files)
+            {
+                string src = Path.Combine(srcDir, f.DestName);
+                if (!File.Exists(src)) continue;
+                string dst = Path.Combine(destDir, f.DestName);
+                if (File.Exists(dst) && spec.MinD3dMinor > 0 && string.Equals(f.DestName, spec.PrimaryFile, StringComparison.OrdinalIgnoreCase) && IsD3D12CoreAtLeast(dst, spec.MinD3dMinor))
+                    continue;
+                if (spec.MinD3dMinor > 0 && string.Equals(f.DestName, spec.PrimaryFile, StringComparison.OrdinalIgnoreCase) && !IsD3D12CoreAtLeast(src, spec.MinD3dMinor))
+                    continue;
+                File.Copy(src, dst, true);
+            }
+        }
+
+        private static bool EnsureRuntimeComponent(RuntimeComponentSpec spec, string exeDir)
+        {
+            string destDir = string.IsNullOrEmpty(spec.SubDir) ? exeDir : Path.Combine(exeDir, spec.SubDir);
+            if (IsComponentPrimaryPresent(spec, destDir)) return true;
+
+            // Tier 1: Shared runtime vault in cache/runtimes/
+            string vaultDir = string.IsNullOrEmpty(spec.SubDir) ? RuntimesVaultDir : Path.Combine(RuntimesVaultDir, spec.SubDir);
+            if (IsComponentPrimaryPresent(spec, vaultDir))
+            {
+                CopyComponentFiles(spec, vaultDir, destDir);
+                if (IsComponentPrimaryPresent(spec, destDir)) return true;
+            }
+
+            // Tier 2: Seed from any existing valid installed build on disk
+            if (Directory.Exists(Paths.Builds))
+            {
+                foreach (string buildDir in Directory.GetDirectories(Paths.Builds))
+                {
+                    string[] bases = new string[] { Path.Combine(buildDir, "bin"), buildDir };
+                    foreach (string b in bases)
+                    {
+                        string candDir = string.IsNullOrEmpty(spec.SubDir) ? b : Path.Combine(b, spec.SubDir);
+                        if (string.Equals(Path.GetFullPath(candDir).TrimEnd('\\'), Path.GetFullPath(destDir).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        if (!IsComponentPrimaryPresent(spec, candDir)) continue;
+                        try
+                        {
+                            CopyComponentFiles(spec, candDir, vaultDir);
+                            CopyComponentFiles(spec, candDir, destDir);
+                            if (IsComponentPrimaryPresent(spec, destDir)) return true;
+                        }
+                        catch (Exception ex)
+                        {
+                            Log.Write("builds.deps.seed", spec.Id + " <- " + candDir + ": " + ex.Message);
+                        }
+                    }
+                }
+            }
+
+            // Tier 3: Download directly with SHA-256 verification
+            string stage = Path.Combine(Paths.Cache, "rt-" + spec.Id.ToLowerInvariant() + "-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Paths.Ensure(stage);
+                if (!string.IsNullOrEmpty(spec.ArchiveUrl))
+                {
+                    string archivePath = Path.Combine(stage, "archive.zip");
+                    string dlErr;
+                    if (!Net.Download(spec.ArchiveUrl, archivePath, null, null, null, out dlErr))
+                    {
+                        Log.Write("builds.deps.dl", spec.Id + " download failed: " + dlErr);
+                        return false;
+                    }
+                    if (!VerifyFileSha256(archivePath, spec.ArchiveSha256))
+                    {
+                        Log.Write("builds.deps.dl", spec.Id + " archive SHA-256 mismatch");
+                        return false;
+                    }
+                    using (System.IO.Compression.ZipArchive zip = System.IO.Compression.ZipFile.OpenRead(archivePath))
+                    {
+                        foreach (RuntimeFileSpec f in spec.Files)
+                        {
+                            string want = f.SourceEntry.Replace('\\', '/');
+                            System.IO.Compression.ZipArchiveEntry entry = null;
+                            foreach (System.IO.Compression.ZipArchiveEntry e in zip.Entries)
+                            {
+                                if (string.Equals((e.FullName ?? "").Replace('\\', '/'), want, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    entry = e;
+                                    break;
+                                }
+                            }
+                            if (entry == null)
+                            {
+                                Log.Write("builds.deps.dl", spec.Id + " missing entry " + want);
+                                return false;
+                            }
+                            string stagedFile = Path.Combine(stage, f.DestName);
+                            Paths.Ensure(Path.GetDirectoryName(stagedFile));
+                            System.IO.Compression.ZipFileExtensions.ExtractToFile(entry, stagedFile, true);
+                            if (!VerifyFileSha256(stagedFile, f.Sha256))
+                            {
+                                Log.Write("builds.deps.dl", spec.Id + " file SHA-256 mismatch: " + f.DestName);
+                                return false;
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    foreach (RuntimeFileSpec f in spec.Files)
+                    {
+                        string stagedFile = Path.Combine(stage, f.DestName);
+                        string dlErr;
+                        if (!Net.Download(spec.BaseUrl + "/" + f.SourceEntry, stagedFile, null, null, null, out dlErr))
+                        {
+                            Log.Write("builds.deps.dl", spec.Id + " file download failed: " + f.DestName + " (" + dlErr + ")");
+                            return false;
+                        }
+                        if (!VerifyFileSha256(stagedFile, f.Sha256))
+                        {
+                            Log.Write("builds.deps.dl", spec.Id + " file SHA-256 mismatch: " + f.DestName);
+                            return false;
+                        }
+                    }
+                }
+                CopyComponentFiles(spec, stage, vaultDir);
+                CopyComponentFiles(spec, stage, destDir);
+                return IsComponentPrimaryPresent(spec, destDir);
+            }
+            catch (Exception ex)
+            {
+                Log.Write("builds.deps.dl", spec.Id + " -> " + ex.Message);
+                return false;
+            }
+            finally
+            {
+                if (Directory.Exists(stage))
+                {
+                    try { Directory.Delete(stage, true); } catch { }
+                }
+            }
+        }
+
         public static string PreparePortDependencies(string id, string buildDir, string exePath)
         {
             if (id == "clancy") return PrepareClancyDependencies(buildDir);
             if (string.IsNullOrEmpty(exePath) || !File.Exists(exePath)) return "";
 
             string exeDir = Path.GetDirectoryName(exePath);
+            List<string> missingRequired = new List<string>();
+            List<string> missingOptional = new List<string>();
             try
             {
                 string runtimeScript = Path.Combine(exeDir, "scripts", "get-runtimes.ps1");
                 if (!File.Exists(runtimeScript)) runtimeScript = Path.Combine(buildDir, "scripts", "get-runtimes.ps1");
                 bool hasRuntimeScript = File.Exists(runtimeScript);
 
-                string d3dDest = Path.Combine(exeDir, "D3D12", "D3D12Core.dll");
-                string fsrDest = Path.Combine(exeDir, "fsr", "amd_fidelityfx_loader_dx12.dll");
-                if (!hasRuntimeScript)
+                Dictionary<string, object> hw = Hardware.Report();
+                string gpuName = Json.Str(Json.PathGetRaw(hw, "gpu.name"), "");
+                string vendor = Json.Str(Json.PathGetRaw(hw, "gpu.vendor"), "").ToLowerInvariant();
+                if (string.IsNullOrEmpty(vendor) || vendor == "unknown") vendor = Hardware.VendorOf(gpuName);
+                bool needNvidia = vendor == "nvidia" && gpuName.IndexOf("RTX", StringComparison.OrdinalIgnoreCase) >= 0;
+
+                if (NeedsVodkaCoreRuntimes(id, exePath) || !hasRuntimeScript)
                 {
-                    // Fast-seed already downloaded D3D12 Agility & FSR DLLs from Clancy if present on disk
-                    string clancyBin = Path.Combine(Paths.Builds, "clancy", "bin");
-                    string clancyD3d = Path.Combine(clancyBin, "D3D12", "D3D12Core.dll");
-                    if (!File.Exists(d3dDest) && File.Exists(clancyD3d))
+                    foreach (RuntimeComponentSpec spec in CoreVodkaRuntimes)
                     {
-                        Paths.Ensure(Path.Combine(exeDir, "D3D12"));
-                        File.Copy(clancyD3d, d3dDest, true);
-                    }
-                    string clancyFsrDir = Path.Combine(clancyBin, "fsr");
-                    if (!File.Exists(fsrDest) && Directory.Exists(clancyFsrDir))
-                    {
-                        Paths.Ensure(Path.Combine(exeDir, "fsr"));
-                        foreach (string dll in Directory.GetFiles(clancyFsrDir, "*.dll"))
+                        bool isNvidiaOnly = spec.Id == "DLSS" || spec.Id == "Streamline";
+                        if (isNvidiaOnly && !needNvidia) continue;
+                        bool isRequired = spec.Id == "D3D12" || spec.Id == "SDL3";
+                        try
                         {
-                            File.Copy(dll, Path.Combine(exeDir, "fsr", Path.GetFileName(dll)), true);
-                        }
-                    }
-                    string sdlDest = Path.Combine(exeDir, "SDL3.dll");
-                    if (!File.Exists(sdlDest))
-                    {
-                        string clancySdl = Path.Combine(clancyBin, "SDL3.dll");
-                        if (File.Exists(clancySdl))
-                        {
-                            File.Copy(clancySdl, sdlDest, true);
-                        }
-                        else if (Directory.Exists(Paths.Builds))
-                        {
-                            foreach (string sub in Directory.GetDirectories(Paths.Builds))
+                            bool ok = EnsureRuntimeComponent(spec, exeDir);
+                            if (!ok)
                             {
-                                string candSdl = Path.Combine(sub, "bin", "SDL3.dll");
-                                if (!File.Exists(candSdl)) candSdl = Path.Combine(sub, "SDL3.dll");
-                                if (File.Exists(candSdl))
-                                {
-                                    File.Copy(candSdl, sdlDest, true);
-                                    break;
-                                }
+                                if (isRequired) missingRequired.Add(spec.Id);
+                                else missingOptional.Add(spec.Id);
                             }
+                        }
+                        catch (Exception ex)
+                        {
+                            Log.Write("builds.deps", id + " / " + spec.Id + " -> " + ex.Message);
+                            if (isRequired) missingRequired.Add(spec.Id);
+                            else missingOptional.Add(spec.Id);
                         }
                     }
                 }
 
-                // If port ships scripts/get-runtimes.ps1 (e.g. VODKA), fetch SDL3/XeSS/D3D12/FSR/DLSS automatically
-                string vendor = Json.Str(Json.PathGetRaw(Hardware.Report(), "gpu.vendor"), "").ToLowerInvariant();
-                bool needNvidiaDlss = vendor == "nvidia" && (
+                // Fallback to port-shipped scripts/get-runtimes.ps1 only if components are still missing
+                string d3dDest = Path.Combine(exeDir, "D3D12", "D3D12Core.dll");
+                string fsrDest = Path.Combine(exeDir, "fsr", "amd_fidelityfx_loader_dx12.dll");
+                bool needNvidiaDlss = needNvidia && (
                     !File.Exists(Path.Combine(exeDir, "dlss", "nvngx_dlss.dll")) ||
                     !File.Exists(Path.Combine(exeDir, "streamline", "sl.interposer.dll")));
-                if (hasRuntimeScript && (!File.Exists(Path.Combine(exeDir, "SDL3.dll")) || !File.Exists(d3dDest) || !File.Exists(fsrDest) || !Directory.Exists(Path.Combine(exeDir, "xess")) || needNvidiaDlss))
+                if (hasRuntimeScript && (!File.Exists(Path.Combine(exeDir, "SDL3.dll")) || !IsD3D12CoreAtLeast(d3dDest, 620) || !File.Exists(fsrDest) || !Directory.Exists(Path.Combine(exeDir, "xess")) || needNvidiaDlss))
                 {
-                    string comps = vendor == "nvidia"
+                    string comps = needNvidia
                         ? "D3D12,DLSS,Streamline,MFG,FSR,XeSS,SDL3"
                         : "D3D12,FSR,XeSS,SDL3";
                     string psCmd = "function Get-Command { if ($args -contains 'curl.exe' -or $PSBoundParameters['Name'] -eq 'curl.exe') { return $null }; Microsoft.PowerShell.Core\\Get-Command @PSBoundParameters @args }; & '" + runtimeScript.Replace("'", "''") + "' -Destination '" + exeDir.Replace("'", "''") + "' -Components " + comps;
@@ -1297,16 +1592,26 @@ namespace HaruLauncher
                                 try { proc.Kill(); } catch { }
                                 return "Port instalado, mas o download dos runtimes excedeu o tempo limite.";
                             }
-                            if (proc.ExitCode != 0)
+                            if (proc.ExitCode != 0 && missingRequired.Count == 0)
                                 return "Port instalado, mas parte dos runtimes opcionais não pôde ser baixada automaticamente.";
                         }
                     }
+                    missingRequired.RemoveAll(delegate (string item)
+                    {
+                        if (item == "D3D12") return IsD3D12CoreAtLeast(d3dDest, 620);
+                        if (item == "SDL3") return File.Exists(Path.Combine(exeDir, "SDL3.dll"));
+                        return false;
+                    });
                 }
             }
             catch (Exception ex)
             {
                 Log.Write("builds.deps", id + " -> " + ex.Message);
             }
+            if (missingRequired.Count > 0)
+                return "Faltam runtimes obrigatórios (" + string.Join(", ", missingRequired.ToArray()) + "). Verifique sua conexão com a internet e tente novamente.";
+            if (missingOptional.Count > 0)
+                return "Port instalado, mas parte dos runtimes opcionais (" + string.Join(", ", missingOptional.ToArray()) + ") não pôde ser baixada automaticamente.";
             return "";
         }
 
@@ -1923,6 +2228,25 @@ namespace HaruLauncher
             lock (Updates.FilesLock) return LaunchLocked(buildId, online, extraArgs, metricsFile);
         }
 
+        private static void ApplyConfiguredResolutionEnv(System.Collections.Specialized.StringDictionary env, string pfx, Dictionary<string, string> ini)
+        {
+            try
+            {
+                string resVal = (ini != null && ini.ContainsKey("resolution")) ? (ini["resolution"] ?? "").Trim() : "";
+                if (!Regex.IsMatch(resVal, @"^\d{3,5}x\d{3,5}$") &&
+                    !string.Equals(resVal, "default", StringComparison.OrdinalIgnoreCase) &&
+                    LiveSync.GlobalSettingsSync)
+                {
+                    resVal = Json.Str(Json.Opt(Graphics.ReadShared(), "resolution"), "").Trim();
+                }
+                if (Regex.IsMatch(resVal, @"^\d{3,5}x\d{3,5}$"))
+                    env[pfx + "RESOLUTION"] = resVal;
+                else
+                    env.Remove(pfx + "RESOLUTION");
+            }
+            catch { env.Remove(pfx + "RESOLUTION"); }
+        }
+
         internal static void ConfigureVodka(ProcessStartInfo psi, Dictionary<string, object> hardware)
         {
             ConfigureVodkaForProfile(psi, hardware, Workspace.BuildFolder(VodkaId));
@@ -2061,6 +2385,7 @@ namespace HaruLauncher
                     if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(pfx + "LAZY_DRAWN_REPLAY")))
                         env[pfx + "LAZY_DRAWN_REPLAY"] = "1";
                 }
+                ApplyConfiguredResolutionEnv(env, pfx, ini);
                 ApplyVodkaInputConflictGuardWithPrefix(env, bin, GameFolder(), pfx);
                 return;
             }
@@ -2198,17 +2523,10 @@ namespace HaruLauncher
                     env[pfx + "WEATHER_FIX"] = "1";
                 else
                     env.Remove(pfx + "WEATHER_FIX");
-                try
-                {
-                    string resVal = ini.ContainsKey("resolution") ? ini["resolution"] : "";
-                    if (!Regex.IsMatch(resVal, @"^\d{3,5}x\d{3,5}$") && LiveSync.GlobalSettingsSync)
-                        resVal = Json.Str(Json.Opt(Graphics.ReadShared(), "resolution"), "");
-                    if (Regex.IsMatch(resVal, @"^\d{3,5}x\d{3,5}$"))
-                        env[pfx + "RESOLUTION"] = resVal;
-                    else
-                        env.Remove(pfx + "RESOLUTION");
-                }
-                catch { env.Remove(pfx + "RESOLUTION"); }
+            }
+            if (!isBogdyPrefix)
+            {
+                ApplyConfiguredResolutionEnv(env, pfx, ini);
             }
             if (isExternalCustom)
             {
@@ -2967,6 +3285,22 @@ namespace HaruLauncher
             if (!externalVodka && !isKelvaroq)
             {
                 PreparePortDependencies(buildId, buildRoot, exe);
+                if (IsCoroteBuild(buildId, exe) || IsVodkaSchemaBuild(buildId, exe))
+                {
+                    string binDirCheck = Path.GetDirectoryName(exe);
+                    string d3dCoreCheck = Path.Combine(binDirCheck, "D3D12", "D3D12Core.dll");
+                    if (!IsD3D12CoreAtLeast(d3dCoreCheck, 620))
+                    {
+                        result["error"] = "Runtime DirectX 12 Agility SDK 1.620.2 (D3D12\\D3D12Core.dll) não encontrado e não pôde ser baixado. Verifique sua conexão com a internet e tente novamente.";
+                        return result;
+                    }
+                    string sdlCheck = Path.Combine(binDirCheck, "SDL3.dll");
+                    if (!File.Exists(sdlCheck))
+                    {
+                        result["error"] = "Runtime SDL3.dll não encontrado na pasta do port e não pôde ser baixado. Verifique sua conexão com a internet e tente novamente.";
+                        return result;
+                    }
+                }
             }
 
             Dictionary<string, object> hwReport = Hardware.Report();
