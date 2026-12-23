@@ -127,6 +127,11 @@ namespace HaruLauncher
             }
         }
 
+        public static bool IsGloballyEnabled()
+        {
+            return Json.Bool(Json.Opt(LoadSettings(), "enabled"), true);
+        }
+
         // ------------------------------------------------------------------ Atomic JSON Persistence
 
         private static void WriteTextAtomic(string path, string content)
@@ -1196,17 +1201,22 @@ namespace HaruLauncher
 
             WriteTextAtomic(indexPath, string.Join("\n", deployed.ToArray()));
 
-            // Ensure VISE 0.9.5 runtime + vise.ini (enable_overlay=true, enable_luau_watch=true)
-            // AFTER six_apples_trainer.luau is on disk, and remove duplicate vise-menu.asi.
+            // Ensure VISE runtime + vise.ini (enable_overlay=true, enable_luau_watch=true)
+            // AFTER six_apples_trainer.luau is on disk, and remove duplicate vise-menu.asi when disallowed.
+            Essentials.Package visePkg = Essentials.EffectiveViseRunner();
             if (File.Exists(Path.Combine(binDir, "vise_core.dll")) ||
-                File.Exists(Path.Combine(Paths.Cache, "VISE-Runner-Bundle-0.9.5-windows-x64.zip")))
+                File.Exists(Path.Combine(Paths.Cache, visePkg.Name)) ||
+                File.Exists(Path.Combine(Paths.Cache, Essentials.viseRunner.Name)))
             {
                 try { Essentials.EnsureViseRuntime(binDir); } catch { }
             }
-            string staleViseMenuAfter = Path.Combine(binDir, "plugins", "vise-menu.asi");
-            if (File.Exists(staleViseMenuAfter))
+            if (!Essentials.IsViseMenuAllowed(binDir))
             {
-                try { File.Delete(staleViseMenuAfter); } catch { }
+                string staleViseMenuAfter = Path.Combine(binDir, "plugins", "vise-menu.asi");
+                if (File.Exists(staleViseMenuAfter))
+                {
+                    try { File.Delete(staleViseMenuAfter); } catch { }
+                }
             }
             return true;
         }

@@ -1421,12 +1421,16 @@ namespace HaruLauncher
 
             bool hasGtmHost = false;
             bool hasLuauScripts = false;
+            bool hasViseMod = false;
             foreach (Dictionary<string, object> mod in allMods)
             {
                 if (!Json.Bool(Json.Opt(mod, "enabled"), false)) continue;
+                string modId = Json.Str(Json.Opt(mod, "id"), "");
                 string targetBuild = Json.Str(Json.Opt(mod, "targetBuild"), "");
                 if (!string.IsNullOrEmpty(targetBuild) && !string.Equals(targetBuild, buildId, StringComparison.OrdinalIgnoreCase))
                     continue;
+                if (string.Equals(modId, "vx-vise", StringComparison.OrdinalIgnoreCase))
+                    hasViseMod = true;
                 string payload = Json.Str(Json.Opt(mod, "payload"), "");
                 if (string.IsNullOrEmpty(payload) || !Directory.Exists(payload)) continue;
                 string root = UnwrapPayloadRoot(payload);
@@ -1435,9 +1439,12 @@ namespace HaruLauncher
                     hasGtmHost = true;
                 if (HasActiveLuauFiles(root))
                     hasLuauScripts = true;
+                if (!hasViseMod && File.Exists(Path.Combine(root, "vise-bundle.json")) && File.Exists(Path.Combine(root, "vise_core.dll")))
+                    hasViseMod = true;
             }
 
-            if (hasGtmHost || hasLuauScripts)
+            bool useVise = hasLuauScripts || hasViseMod;
+            if (hasGtmHost || useVise)
             {
                 try { Essentials.RetireLegacyScriptHook(binDir); }
                 catch (Exception ex) { Log.Write("livesync.retire", binDir + " -> " + ex.Message); }
@@ -1452,11 +1459,7 @@ namespace HaruLauncher
                 string rootGtmAsi = Path.Combine(modsDest, "GTM_PC.asi");
                 if (File.Exists(rootGtmAsi)) { try { File.Delete(rootGtmAsi); } catch { } }
             }
-            if (hasLuauScripts)
-            {
-                try { Essentials.EnsureViseRuntime(binDir); }
-                catch (Exception ex) { Log.Write("livesync.vise", binDir + " -> " + ex.Message); }
-            }
+            bool allowViseMenu = Essentials.IsViseMenuAllowed(binDir);
 
             Dictionary<string, string> desired = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             Dictionary<string, string> desiredScripts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -1483,7 +1486,7 @@ namespace HaruLauncher
                 if (string.IsNullOrEmpty(payload) || !Directory.Exists(payload)) continue;
 
                 // GTM_Host and VISE both forbid ViceHook/ScriptHookVI proxies in bin/mods
-                if ((hasGtmHost || hasLuauScripts) &&
+                if ((hasGtmHost || useVise) &&
                     (string.Equals(modId, "ViceHook.dll", StringComparison.OrdinalIgnoreCase) ||
                      string.Equals(modId, "clancy-ViceHook.dll", StringComparison.OrdinalIgnoreCase)))
                     continue;
@@ -1503,7 +1506,8 @@ namespace HaruLauncher
                     additiveFiles,
                     translationRoots,
                     hasEssentialIcons,
-                    hasGtmHost || hasLuauScripts);
+                    hasGtmHost || useVise,
+                    allowViseMenu);
             }
 
             List<string> extendedShopsTextFiles = new List<string>();
@@ -1649,12 +1653,24 @@ namespace HaruLauncher
             SyncManagedTree(scriptsDest, managedScriptsFile, previousScripts, desiredScripts);
             SyncManagedTree(pluginsDest, managedPluginsFile, previousPlugins, desiredPlugins);
             string deployedStreamDir = Path.Combine(modsDest, "stream");
-            if (Directory.Exists(deployedStreamDir) &&
-                Directory.GetFiles(deployedStreamDir, "*", SearchOption.AllDirectories).Length > 0 &&
-                !File.Exists(Path.Combine(pluginsDest, "vise-vfs.asi")))
+            bool wantViseVfs = false;
+            foreach (string dk in desired.Keys)
             {
-                try { Essentials.EnsureViseRuntime(binDir); }
-                catch (Exception ex) { Log.Write("livesync.vise-vfs", binDir + " -> " + ex.Message); }
+                if (dk.StartsWith("stream/", StringComparison.OrdinalIgnoreCase))
+                {
+                    wantViseVfs = true;
+                    break;
+                }
+            }
+            if (!wantViseVfs && Directory.Exists(deployedStreamDir) &&
+                Directory.GetFiles(deployedStreamDir, "*", SearchOption.AllDirectories).Length > 0)
+            {
+                wantViseVfs = true;
+            }
+            if (useVise || wantViseVfs || File.Exists(Path.Combine(binDir, "vise_core.dll")))
+            {
+                try { Essentials.EnsureViseRuntime(binDir, wantViseVfs); }
+                catch (Exception ex) { Log.Write("livesync.vise", binDir + " -> " + ex.Message); }
             }
             if (!sameModsRoot)
             {
@@ -2059,7 +2075,31 @@ namespace HaruLauncher
             return false;
         }
 
-        private static void CollectPayloadFilesForBuild(
+        internal static bool IsViseCoreManagedRel(string lowerRel)
+        {
+            if (string.IsNullOrEmpty(lowerRel)) return false;
+            string r = lowerRel.Replace('\\', '/').TrimStart('/');
+            return r == "xinput1_4.dll" ||
+                   r == "vise_core.dll" ||
+                   r == "vicehook.dll" ||
+                   r == "vise-bundle.json" ||
+                   r == "vise.ini" ||
+                   r.StartsWith("profiles/") ||
+                   r.StartsWith("scripts/lib/") ||
+                   r == "plugins/vise-luau.asi" ||
+                   r == "plugins/vise-textures.asi" ||
+                   r == "plugins/vise-vfs.asi" ||
+                   r == "plugins/vise-mnk.asi" ||
+                   r == "plugins/vise-menu.asi" ||
+                   r.StartsWith("plugins/locales/");
+        }
+
+        private static bool IsDisallowedViseMenu(string name, bool allowViseMenu)
+        {
+            return !allowViseMenu && string.Equals(name, "vise-menu.asi", StringComparison.OrdinalIgnoreCase);
+        }
+
+        internal static void CollectPayloadFilesForBuild(
             string modId,
             string payloadDir,
             string buildDir,
@@ -2074,7 +2114,8 @@ namespace HaruLauncher
             Dictionary<string, string> additiveFiles,
             List<string> translationRoots,
             bool skipButtonIconsDll,
-            bool suppressLegacyHooks)
+            bool suppressLegacyHooks,
+            bool allowViseMenu)
         {
             string root = UnwrapPayloadRoot(payloadDir);
             string[] files = Directory.GetFiles(root, "*", SearchOption.AllDirectories);
@@ -2085,6 +2126,10 @@ namespace HaruLauncher
                 translationRoots.Add(root);
                 return;
             }
+
+            bool isViseRunnerBundle = string.Equals(modId, "vx-vise", StringComparison.OrdinalIgnoreCase) ||
+                                      Essentials.IsValidViseRunnerRoot(root) ||
+                                      (File.Exists(Path.Combine(root, "vise-bundle.json")) && File.Exists(Path.Combine(root, "vise_core.dll")));
 
             bool isBbcPackage = File.Exists(Path.Combine(root, "bin", "bbc_mods.dll"));
             bool isMenyooPackage = !isBbcPackage && Directory.Exists(Path.Combine(root, "menyooStuff")) &&
@@ -2190,14 +2235,18 @@ namespace HaruLauncher
                     string name = Path.GetFileName(f);
                     if (lowerRel.StartsWith("bin/plugins/"))
                     {
+                        if (isViseRunnerBundle && IsViseCoreManagedRel(rel.Substring("bin/".Length).ToLowerInvariant())) continue;
+                        if (IsDisallowedViseMenu(name, allowViseMenu)) continue;
                         string subRel = rel.Substring("bin/plugins/".Length);
-                        if (name.EndsWith(".ini", StringComparison.OrdinalIgnoreCase))
+                        if (name.EndsWith(".ini", StringComparison.OrdinalIgnoreCase) ||
+                            name.EndsWith(".toml", StringComparison.OrdinalIgnoreCase))
                             additiveFiles[Path.Combine(pluginsDest, subRel.Replace('/', '\\'))] = f;
                         else
                             desiredPlugins[subRel] = f;
                     }
                     else if (lowerRel.StartsWith("bin/scripts/"))
                     {
+                        if (isViseRunnerBundle && IsViseCoreManagedRel(rel.Substring("bin/".Length).ToLowerInvariant())) continue;
                         desiredScripts[rel.Substring("bin/scripts/".Length)] = f;
                     }
                     else if (lowerRel.StartsWith("bin/mods/"))
@@ -2230,10 +2279,13 @@ namespace HaruLauncher
                          string.Equals(name, "shvi_core.dll", StringComparison.OrdinalIgnoreCase)))
                         continue;
 
+                    if (isViseRunnerBundle && IsViseCoreManagedRel(lowerRel)) continue;
                     if (lowerRel.StartsWith("plugins/"))
                     {
+                        if (IsDisallowedViseMenu(name, allowViseMenu)) continue;
                         string subRel = rel.Substring("plugins/".Length);
-                        if (string.Equals(ext, ".ini", StringComparison.Ordinal))
+                        if (string.Equals(ext, ".ini", StringComparison.Ordinal) ||
+                            string.Equals(ext, ".toml", StringComparison.Ordinal))
                             additiveFiles[Path.Combine(pluginsDest, subRel.Replace('/', '\\'))] = f;
                         else
                             desiredPlugins[subRel] = f;
@@ -2292,7 +2344,9 @@ namespace HaruLauncher
                         continue;
                     if (routeToPlugins)
                     {
-                        if (name.EndsWith(".ini", StringComparison.OrdinalIgnoreCase))
+                        if (IsDisallowedViseMenu(name, allowViseMenu)) continue;
+                        if (name.EndsWith(".ini", StringComparison.OrdinalIgnoreCase) ||
+                            name.EndsWith(".toml", StringComparison.OrdinalIgnoreCase))
                             additiveFiles[Path.Combine(pluginsDest, subRel.Replace('/', '\\'))] = f;
                         else
                             desiredPlugins[subRel] = f;
@@ -2316,10 +2370,25 @@ namespace HaruLauncher
                                      Directory.GetFiles(root, "*.asi", SearchOption.TopDirectoryOnly).Length > 0 &&
                                      Directory.GetFiles(root, "*.dll", SearchOption.TopDirectoryOnly).Length == 0;
 
+            HashSet<string> pluginDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            HashSet<string> pluginStems = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (string f in files)
             {
                 string ext = Path.GetExtension(f).ToLowerInvariant();
-                if (ext == ".asi" || ext == ".dll") { hasPlugin = true; break; }
+                if (ext == ".asi" || ext == ".dll") { hasPlugin = true; }
+                if (ext == ".asi")
+                {
+                    string relCheck = f.Substring(root.Length).TrimStart('\\', '/').Replace('\\', '/');
+                    string lowerCheck = relCheck.ToLowerInvariant();
+                    bool routedToPlugins = suppressLegacyHooks && isTopLevelAsiOnly && !lowerCheck.Contains("/");
+                    if (routedToPlugins)
+                    {
+                        int slashIdx = relCheck.LastIndexOf('/');
+                        string dirRel = slashIdx >= 0 ? relCheck.Substring(0, slashIdx) : "";
+                        pluginDirs.Add(dirRel);
+                        pluginStems.Add(Path.GetFileNameWithoutExtension(f));
+                    }
+                }
             }
 
             foreach (string f in files)
@@ -2331,6 +2400,8 @@ namespace HaruLauncher
                 if (string.Equals(name, "SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase)) continue;
                 if (name.EndsWith(".bak", StringComparison.OrdinalIgnoreCase) || name.Contains(".bak-")) continue;
                 if (skipButtonIconsDll && string.Equals(name, "button-icons-dxgi.dll", StringComparison.OrdinalIgnoreCase)) continue;
+                if (isViseRunnerBundle && IsViseCoreManagedRel(lowerRel)) continue;
+                if (IsDisallowedViseMenu(name, allowViseMenu)) continue;
                 if (suppressLegacyHooks &&
                     (string.Equals(name, "ViceHook.dll", StringComparison.OrdinalIgnoreCase) ||
                      string.Equals(name, "ScriptHookVI.dll", StringComparison.OrdinalIgnoreCase) ||
@@ -2397,9 +2468,26 @@ namespace HaruLauncher
                         desired[name] = f;
                     }
                 }
-                else if (ext == ".ini" && suppressLegacyHooks && isTopLevelAsiOnly && !lowerRel.Contains("/"))
+                else if ((ext == ".ini" || ext == ".toml") && pluginDirs.Count > 0)
                 {
-                    additiveFiles[Path.Combine(pluginsDest, name)] = f;
+                    int slashIdx = rel.LastIndexOf('/');
+                    string dirRel = slashIdx >= 0 ? rel.Substring(0, slashIdx) : "";
+                    bool matchSidecar = pluginDirs.Contains(dirRel);
+                    if (!matchSidecar)
+                    {
+                        foreach (string stem in pluginStems)
+                        {
+                            if (name.StartsWith(stem + ".", StringComparison.OrdinalIgnoreCase))
+                            {
+                                matchSidecar = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (matchSidecar)
+                        additiveFiles[Path.Combine(pluginsDest, rel.Replace('/', '\\'))] = f;
+                    else
+                        desired[rel] = f;
                 }
                 else if (isTopLevelAsiOnly && lowerRel.Contains("/") &&
                          !lowerRel.StartsWith("src/") && !lowerRel.StartsWith("tests/") &&

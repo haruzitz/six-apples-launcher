@@ -371,16 +371,7 @@ namespace HaruLauncher
             if (release != null)
             {
                 version = Json.Str(Json.Opt(release, "tag_name"), "");
-                List<Dictionary<string, object>> assets = Json.List(Json.Opt(release, "assets"));
-                Dictionary<string, object> best = null;
-                foreach (Dictionary<string, object> asset in assets)
-                {
-                    string name = Json.Str(Json.Opt(asset, "name"), "").ToLowerInvariant();
-                    if (name.Contains("source") || name.Contains("linux") || name.Contains("-sdk")) continue;
-                    if (name.EndsWith(".zip")) { best = asset; break; }
-                    if (best == null && (name.EndsWith(".asi") || name.EndsWith(".dll"))) best = asset;
-                    if (best == null && name.EndsWith(".7z")) best = asset;
-                }
+                Dictionary<string, object> best = SelectBestModAsset(release);
                 if (best != null)
                 {
                     assetUrl = Json.Str(Json.Opt(best, "browser_download_url"), "");
@@ -506,23 +497,84 @@ namespace HaruLauncher
             return result;
         }
 
-        private static void FlattenSingleFolder(string dir)
+        internal static void FlattenSingleFolder(string dir)
         {
             try
             {
+                if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return;
                 string[] children = Directory.GetDirectories(dir);
                 if (children.Length != 1) return;
-                string[] files = Directory.GetFiles(dir);
-                if (files.Length != 0) return;
+                if (Directory.GetFiles(dir).Length != 0) return;
+
                 string inner = children[0];
+                string innerName = Path.GetFileName(inner);
+                if (IsStructuralModFolder(innerName)) return;
+
                 string[] innerFiles = Directory.GetFiles(inner);
-                if (innerFiles.Length == 0) return;
-                foreach (string file in innerFiles)
+                string[] innerDirs = Directory.GetDirectories(inner);
+                if (innerFiles.Length == 0 && innerDirs.Length == 0) return;
+
+                // Move wrapper aside first so a nested subfolder with the same name cannot collide.
+                string tempRoot = Path.Combine(dir, "__flatten_" + Guid.NewGuid().ToString("N"));
+                Directory.Move(inner, tempRoot);
+
+                foreach (string file in Directory.GetFiles(tempRoot))
                 {
-                    File.Copy(file, Path.Combine(dir, Path.GetFileName(file)), true);
+                    string destFile = Path.Combine(dir, Path.GetFileName(file));
+                    if (File.Exists(destFile)) File.Delete(destFile);
+                    File.Move(file, destFile);
                 }
+                foreach (string sub in Directory.GetDirectories(tempRoot))
+                {
+                    string destSub = Path.Combine(dir, Path.GetFileName(sub));
+                    MoveMergeDirectory(sub, destSub);
+                }
+                try { Directory.Delete(tempRoot, true); } catch { }
             }
             catch { }
+        }
+
+        private static bool IsStructuralModFolder(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            switch (name.ToLowerInvariant())
+            {
+                case "plugins":
+                case "scripts":
+                case "mods":
+                case "profiles":
+                case "bin":
+                case "packs":
+                case "gtm":
+                case "menyoostuff":
+                case "data":
+                case "custom-radios":
+                case "runtime":
+                case "config":
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        private static void MoveMergeDirectory(string src, string dst)
+        {
+            if (!Directory.Exists(dst))
+            {
+                Directory.Move(src, dst);
+                return;
+            }
+            foreach (string file in Directory.GetFiles(src))
+            {
+                string destFile = Path.Combine(dst, Path.GetFileName(file));
+                if (File.Exists(destFile)) File.Delete(destFile);
+                File.Move(file, destFile);
+            }
+            foreach (string sub in Directory.GetDirectories(src))
+            {
+                MoveMergeDirectory(sub, Path.Combine(dst, Path.GetFileName(sub)));
+            }
+            try { Directory.Delete(src, true); } catch { }
         }
 
         public static void SyncClancyPlugins(string buildDir)
@@ -1014,7 +1066,9 @@ namespace HaruLauncher
         {
             if (release == null) return null;
             List<Dictionary<string, object>> assets = Json.List(Json.Opt(release, "assets"));
-            Dictionary<string, object> best = null;
+            Dictionary<string, object> zipBest = null;
+            Dictionary<string, object> otherBest = null;
+            Dictionary<string, object> kelvaroqFallback = null;
             Dictionary<string, object> scriptFallback = null;
             foreach (Dictionary<string, object> asset in assets)
             {
@@ -1025,12 +1079,19 @@ namespace HaruLauncher
                     name.EndsWith(".sha256") || name.EndsWith(".sig") || name.Contains("sha256sums") ||
                     name.EndsWith(".apk") || name.EndsWith(".txt") || name.EndsWith(".md"))
                     continue;
-                if (name.EndsWith(".zip")) { best = asset; break; }
-                if (best == null && (name.EndsWith(".asi") || name.EndsWith(".dll"))) best = asset;
-                if (best == null && (name.EndsWith(".7z") || name.EndsWith(".rar"))) best = asset;
-                if (scriptFallback == null && (name.EndsWith(".luau") || name.EndsWith(".lua"))) scriptFallback = asset;
+                if (name.EndsWith(".zip"))
+                {
+                    if (name.Contains("runner-bundle")) return asset;
+                    if (name.Contains("kelvaroq")) { if (kelvaroqFallback == null) kelvaroqFallback = asset; continue; }
+                    if (zipBest == null) zipBest = asset;
+                    continue;
+                }
+                if (otherBest == null && (name.EndsWith(".asi") || name.EndsWith(".dll") || name.EndsWith(".7z") || name.EndsWith(".rar")))
+                    otherBest = asset;
+                else if (scriptFallback == null && (name.EndsWith(".luau") || name.EndsWith(".lua")))
+                    scriptFallback = asset;
             }
-            return best ?? scriptFallback;
+            return zipBest ?? otherBest ?? kelvaroqFallback ?? scriptFallback;
         }
 
         private static void SaveOfflineCatalog(List<Dictionary<string, object>> mods)

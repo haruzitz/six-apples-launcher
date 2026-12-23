@@ -28,7 +28,7 @@ if(Test-Path saves/presets){New-Item -ItemType Directory -Force "$stage/saves" |
 New-Item -ItemType Directory -Force cache,"$stage/cache" | Out-Null
 $baselineAssets = @(
   @{ Name='gta6-discord-rpc-windows-x64.zip'; Url='https://github.com/michaelpopi1/GTA-VI-Rich-Presence/releases/download/v1.0.3/gta6-discord-rpc-windows-x64.zip'; Hash='424FAE862FD7728A711862CBC1F115865AECCDED70ADE9C4EEDAB1DBDD9872A1' },
-  @{ Name='VISE-Runner-Bundle-0.9.5-windows-x64.zip'; Url='https://github.com/letilav0/VISE/releases/download/v0.9.5/VISE-Runner-Bundle-0.9.5-windows-x64.zip'; Hash='D4295E512904354BD1932D01A71EA2CD91A9FD6718635E68794F2C75E584622E' },
+  @{ Name='VISE-Runner-Bundle-0.9.8-windows-x64.zip'; Url='https://github.com/letilav0/VISE/releases/download/v0.9.8/VISE-Runner-Bundle-0.9.8-windows-x64.zip'; Hash='5D1E76C053630D163497635390DA769F77DCA5F99097079C472ED06BF4919F35' },
   @{ Name='ViceCrash-v1.2.0-win64.zip'; Url='https://github.com/PEVsufferer/ViceCrash/releases/download/v1.2.0/ViceCrash-v1.2.0-win64.zip'; Hash='65CDF5E0C396DB177FBA241D058F922E73400C643BB80134884D17F1C7243826' }
 )
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12

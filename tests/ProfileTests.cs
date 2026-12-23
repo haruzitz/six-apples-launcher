@@ -1690,6 +1690,127 @@ class ProfileTests
         Check(Updates.NormalizeRepoUrl("https://github.com/skuza-oss/vodka") == "https://git.gtahub.st/skuza/vodka", "Vodka DMCA repo redirects to git.gtahub.st");
         var hw1 = Hardware.Report();
         Check(hw1 != null && File.Exists(Path.Combine(Paths.State, "hardware-cache.json")), "Hardware report writes persistent hardware-cache.json");
-        Console.WriteLine("Six Apples Trainer integration + Corote flagship + hardware cache + vodka redirect passed");
+
+        // VISE & Mod System regression tests
+        ViseAndModSystemTests();
+        Console.WriteLine("Six Apples Trainer integration + Corote flagship + hardware cache + vodka redirect + VISE/mod fixes passed");
+    }
+
+    static void ViseAndModSystemTests()
+    {
+        var flags = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+        var selectBest = typeof(Mods).GetMethod("SelectBestModAsset", flags);
+        var flatten = typeof(Mods).GetMethod("FlattenSingleFolder", flags);
+        var collect = typeof(LiveSync).GetMethod("CollectPayloadFilesForBuild", flags);
+        Check(selectBest != null && flatten != null && collect != null, "Reflection located VISE/mod helper methods");
+
+        // 1. SelectBestModAsset prioritizes runner-bundle .zip, ignores .asi shadowing .zip, falls back to kelvaroq last
+        var viseRel = new Map
+        {
+            {
+                "assets",
+                new System.Collections.Generic.List<Map>
+                {
+                    new Map { { "name", "helper.asi" }, { "browser_download_url", "https://example/helper.asi" } },
+                    new Map { { "name", "VISE-Kelvaroq-0.9.8-windows-x64.zip" }, { "browser_download_url", "https://example/kelvaroq.zip" } },
+                    new Map { { "name", "VISE-Runner-Bundle-0.9.8-windows-x64.zip" }, { "browser_download_url", "https://example/runner.zip" } }
+                }
+            }
+        };
+        var picked = (Map)selectBest.Invoke(null, new object[] { viseRel });
+        Check(picked != null && (string)picked["name"] == "VISE-Runner-Bundle-0.9.8-windows-x64.zip", "SelectBestModAsset picks runner-bundle zip over kelvaroq and asi");
+
+        var kelOnlyRel = new Map
+        {
+            {
+                "assets",
+                new System.Collections.Generic.List<Map>
+                {
+                    new Map { { "name", "VISE-Kelvaroq-0.9.8-windows-x64.zip" }, { "browser_download_url", "https://example/kelvaroq.zip" } }
+                }
+            }
+        };
+        var pickedKel = (Map)selectBest.Invoke(null, new object[] { kelOnlyRel });
+        Check(pickedKel != null && (string)pickedKel["name"] == "VISE-Kelvaroq-0.9.8-windows-x64.zip", "SelectBestModAsset falls back to kelvaroq when it is the only zip");
+
+        // 2. FlattenSingleFolder moves both files and nested subdirs and removes wrapper folder
+        string flatTest = Path.Combine(Paths.Cache, "flatten-test");
+        if (Directory.Exists(flatTest)) Directory.Delete(flatTest, true);
+        string wrapper = Path.Combine(flatTest, "VISE-Runner-Bundle-0.9.8-windows-x64");
+        Touch(Path.Combine(wrapper, "vise_core.dll"));
+        Touch(Path.Combine(wrapper, "plugins", "vise-luau.asi"));
+        Touch(Path.Combine(wrapper, "scripts", "lib", "prompt_helpers.luau"));
+        flatten.Invoke(null, new object[] { flatTest });
+        Check(File.Exists(Path.Combine(flatTest, "vise_core.dll")), "FlattenSingleFolder moves root files up");
+        Check(File.Exists(Path.Combine(flatTest, "plugins", "vise-luau.asi")), "FlattenSingleFolder moves nested plugins dir up");
+        Check(File.Exists(Path.Combine(flatTest, "scripts", "lib", "prompt_helpers.luau")), "FlattenSingleFolder moves nested scripts dir up");
+        Check(!Directory.Exists(wrapper), "FlattenSingleFolder removes empty wrapper directory");
+
+        // Structural single folder (scripts/) must NOT be flattened
+        string structTest = Path.Combine(Paths.Cache, "flatten-struct-test");
+        if (Directory.Exists(structTest)) Directory.Delete(structTest, true);
+        Touch(Path.Combine(structTest, "scripts", "demo.luau"));
+        flatten.Invoke(null, new object[] { structTest });
+        Check(File.Exists(Path.Combine(structTest, "scripts", "demo.luau")), "FlattenSingleFolder preserves structural scripts/ folder");
+
+        // 3. EnsureViseRuntime never downgrades a newer installed vise-bundle.json and honors forceNeedViseVfs
+        string vBin = Path.Combine(Paths.Cache, "vise-nodowngrade-bin");
+        if (Directory.Exists(vBin)) Directory.Delete(vBin, true);
+        Touch(Path.Combine(vBin, "vise_core.dll"));
+        Touch(Path.Combine(vBin, "xinput1_4.dll"));
+        Touch(Path.Combine(vBin, "ViceHook.dll"));
+        Touch(Path.Combine(vBin, "plugins", "vise-luau.asi"));
+        Touch(Path.Combine(vBin, "plugins", "vise-vfs.asi"));
+        Touch(Path.Combine(vBin, "scripts", "lib", "prompt_helpers.luau"));
+        File.WriteAllText(Path.Combine(vBin, "vise-bundle.json"), "{\"version\":\"0.9.9\"}");
+        Essentials.EnsureViseRuntime(vBin, true);
+        Check(File.ReadAllText(Path.Combine(vBin, "vise-bundle.json")).Contains("0.9.9"), "EnsureViseRuntime never downgrades newer vise-bundle.json");
+        Check(File.Exists(Path.Combine(vBin, "plugins", "vise-vfs.asi")), "EnsureViseRuntime keeps vise-vfs.asi when forceNeedViseVfs=true");
+
+        // 4. Generic LiveSync collector routes sidecar .toml/.ini alongside top-level .asi to bin/plugins/ (additive)
+        //    and blocks vise-menu.asi when allowViseMenu=false
+        string genMod = Path.Combine(Paths.Cache, "gen-asi-sidecar");
+        if (Directory.Exists(genMod)) Directory.Delete(genMod, true);
+        Touch(Path.Combine(genMod, "LeonidaSub.asi"));
+        Touch(Path.Combine(genMod, "LeonidaSub.toml"));
+        Touch(Path.Combine(genMod, "LeonidaSub.extra.ini"));
+        Touch(Path.Combine(genMod, "vise-menu.asi"));
+        var dMods = new System.Collections.Generic.Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var dScripts = new System.Collections.Generic.Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var dPlugins = new System.Collections.Generic.Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var dRoot = new System.Collections.Generic.Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var dBuild = new System.Collections.Generic.Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var addFiles = new System.Collections.Generic.Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var tRoots = new System.Collections.Generic.List<string>();
+        string simPlugins = Path.Combine(vBin, "plugins");
+        string simMods = Path.Combine(vBin, "mods");
+        collect.Invoke(null, new object[] { "leonida-sub", genMod, vBin, simMods, simPlugins, simMods,
+            dMods, dScripts, dPlugins, dRoot, dBuild, addFiles, tRoots, false, true, false });
+        Check(dPlugins.ContainsKey("LeonidaSub.asi"), "Top-level .asi routed to bin/plugins/");
+        Check(!dPlugins.ContainsKey("vise-menu.asi") && !dMods.ContainsKey("vise-menu.asi"), "vise-menu.asi suppressed when allowViseMenu=false");
+        Check(addFiles.ContainsKey(Path.Combine(simPlugins, "LeonidaSub.toml")), "Sidecar .toml routed as additive to bin/plugins/");
+        Check(addFiles.ContainsKey(Path.Combine(simPlugins, "LeonidaSub.extra.ini")), "Sidecar .ini routed as additive to bin/plugins/");
+        Check(!dMods.ContainsKey("LeonidaSub.toml"), "Sidecar .toml does not leak into bin/mods/");
+
+        // 5. VISE Runner Bundle payload never leaks core files or vise-menu.asi through LiveSync
+        string viseModDir = Path.Combine(Paths.Cache, "vx-vise-fixture");
+        if (Directory.Exists(viseModDir)) Directory.Delete(viseModDir, true);
+        File.WriteAllText(Path.Combine(Paths.Ensure(viseModDir), "vise-bundle.json"), "{\"version\":\"0.9.9\"}");
+        Touch(Path.Combine(viseModDir, "xinput1_4.dll"));
+        Touch(Path.Combine(viseModDir, "vise_core.dll"));
+        Touch(Path.Combine(viseModDir, "ViceHook.dll"));
+        Touch(Path.Combine(viseModDir, "plugins", "vise-luau.asi"));
+        Touch(Path.Combine(viseModDir, "plugins", "vise-menu.asi"));
+        Touch(Path.Combine(viseModDir, "plugins", "vise-mnk.asi"));
+        var vMods = new System.Collections.Generic.Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var vScripts = new System.Collections.Generic.Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var vPlugins = new System.Collections.Generic.Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var vRoot = new System.Collections.Generic.Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var vBuild = new System.Collections.Generic.Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var vAdd = new System.Collections.Generic.Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        collect.Invoke(null, new object[] { "vx-vise", viseModDir, vBin, simMods, simPlugins, simMods,
+            vMods, vScripts, vPlugins, vRoot, vBuild, vAdd, new System.Collections.Generic.List<string>(), false, true, false });
+        Check(vPlugins.Count == 0 && vMods.Count == 0 && vScripts.Count == 0, "LiveSync skips VISE core files owned by EnsureViseRuntime");
+        Console.WriteLine("VISE & mod system regression tests passed");
     }
 }
