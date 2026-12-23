@@ -22,7 +22,7 @@
 - **🔥 COROTE v1.0.0 — Exclusive Flagship Port Built In:**
   - Built on **VODKA v0.9.2** (`GPL-3.0-or-later`) with offline 1-click install straight from **Home** & **Builds** (auto-provisioned on fresh installs).
   - **Unified AMD + NVIDIA DLSS 5 Neural Rendering:** Native RTX 20/30/40/50 (`bin\dlss\`) + built-in ABI v3 loader for AMD RX 7000/9000 (`bin\nr\`) sharing all 10 live `F10` controls.
-  - **8 GB VRAM Zero-Warning Engine:** `LARP_HAIR_TILED`, `LARP_CARD_POOL`, and NR-aware `<10 GiB` auto-budget.
+  - **Smart 8 GB VRAM Management:** `LARP_HAIR_TILED`, `LARP_CARD_POOL`, and NR-aware `<10 GiB` auto-budget (keeps the on-screen VRAM alert 100% active while reducing real VRAM usage).
   - **6-Core Anti-Stutter & Console+ Visuals:** `VIKING_PIPELINE_DROP_MS=3000`, `inline_v2`, GPU `fedscatter`, FIFO DirectStorage draining, linear-light vibrance & highlight-safe contrast, Strand Hair sun shadows (`#4595`), `D16_S8` 256× depth bias, and live FSR 4 / FSR 3.1 switching (`#4576`).
   - **Mod-Friendly Hotkeys:** Performance HUD on **`HOME`** (leaving **`F6`** & **`F9`** free for mod menus) and settings on **`F10`**.
 - **🎮 Six Apples Trainer v2.0.1 — Official Built-In Mod Menu (`F6`):**
@@ -75,7 +75,7 @@ powershell -ExecutionPolicy Bypass -File .\tests\run.ps1
 
 Feito no Brasil para o mundo inteiro 🇧🇷🌎 — o **Six Apples Launcher** reúne o nosso port exclusivo **[Corote v1.0.0](https://github.com/haruzitz/Corote)** (incluído no instalador), o nosso mod menu oficial **[Six Apples Trainer v2.0.1](https://github.com/haruzitz/six-apples-trainer)** (`F6`), **vínculo em tempo real (Live Sync)**, abertura ultrarrápida e baixo consumo durante o jogo.
 
-- **🔥 COROTE v1.0.0 Exclusivo e Embutido:** construído sobre **VODKA v0.9.2** (`GPL-3.0-or-later`) com DLSS 5 Neural Rendering unificado (AMD + NVIDIA), motor 8 GB VRAM sem aviso, anti-stutter para 6 núcleos, melhorias visuais Console+ e HUD em **`HOME`** (deixando **`F6`** e **`F9`** livres para mod menus).
+- **🔥 COROTE v1.0.0 Exclusivo e Embutido:** construído sobre **VODKA v0.9.2** (`GPL-3.0-or-later`) com DLSS 5 Neural Rendering unificado (AMD + NVIDIA), gestão inteligente para 8 GB de VRAM, anti-stutter para 6 núcleos, melhorias visuais Console+ e HUD em **`HOME`** (deixando **`F6`** e **`F9`** livres para mod menus).
 - **🎮 Six Apples Trainer v2.0.1 (`F6`):** **5.900+ itens** com **2.957 fotos reais de preview**, 12 temas com partículas, 12 idiomas, neve real & 8 estações dinâmicas, Modo Zumbi, Orbital Strike, Gravity Gun, Carros Voadores, 1ª Pessoa, Drone Freecam e Guarda-Costas — validado na VM real do **VISE 0.9.5**.
 - **⚡ Abertura Instantânea & Baixo Consumo:** cache persistente de hardware, carregamento paralelo de catálogos/updates, capas otimizadas (**41,7 MB → 5,3 MB**), animações pausadas durante o jogo e suspensão automática do WebView2 (**Modo Jogo**).
 - **🔗 Live Sync + Loja Tripla de Mods:** **GTA6-Mods.fr** (no seu idioma), **VIEX** e **PortWatch VI**, atualização em lote e remoção sem deixar rastros com barra de progresso.

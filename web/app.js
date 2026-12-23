@@ -578,12 +578,12 @@ function renderCoroteSpotlight() {
         </div>
         <h3 class="corote-spotlight-title">COROTE ${esc(ver)} · ${esc(tr('Flagship GTA VI PC Port', 'Port Oficial Six Apples'))}</h3>
         <p class="corote-spotlight-desc">${esc(tr(
-          'Built on VODKA v0.9.2 with unified AMD + NVIDIA DLSS 5 Neural Rendering, 8 GB VRAM zero-warning engine, 6-core anti-stutter & HOME HUD shortcut (F6/F9 free for Six Apples Trainer v2.0.1).',
-          'Baseado no VODKA v0.9.2 com DLSS 5 Neural Rendering unificado (AMD + NVIDIA), motor 8 GB VRAM sem aviso, anti-stutter para 6 núcleos e HUD em HOME (deixando F6/F9 livres para o Six Apples Trainer v2.0.1).'
+          'Built on VODKA v0.9.2 with unified AMD + NVIDIA DLSS 5 Neural Rendering, smart 8 GB VRAM management, 6-core anti-stutter & HOME HUD shortcut (F6/F9 free for Six Apples Trainer v2.0.1).',
+          'Baseado no VODKA v0.9.2 com DLSS 5 Neural Rendering unificado (AMD + NVIDIA), gestão inteligente para 8 GB de VRAM, anti-stutter para 6 núcleos e HUD em HOME (deixando F6/F9 livres para o Six Apples Trainer v2.0.1).'
         ))}</p>
         <div class="corote-feature-pills">
           <span>DLSS 5 AMD + NVIDIA</span>
-          <span>8 GB VRAM Zero-Warning</span>
+          <span>${esc(tr('Smart 8 GB VRAM', 'Otimizado 8 GB VRAM'))}</span>
           <span>6-Core Anti-Stutter</span>
           <span>HUD: HOME · Menu: F10</span>
           <span>Trainer v2.0.1 (F6)</span>
