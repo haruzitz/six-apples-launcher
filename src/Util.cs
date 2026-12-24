@@ -763,4 +763,94 @@ namespace HaruLauncher
             return (m / 60).ToString() + "h " + (m % 60).ToString("00", CultureInfo.InvariantCulture) + "m";
         }
     }
+
+    internal static class AsyncWork
+    {
+        /// <summary>
+        /// Runs work items on the ThreadPool with bounded concurrency and a total wait timeout.
+        /// Uses reference-counted ownership so SemaphoreSlim and ManualResetEvent are never disposed
+        /// while any worker is still queued or running, preventing ObjectDisposedException crashes.
+        /// </summary>
+        internal static bool RunParallelWithTimeout(Action<int>[] items, int maxConcurrency, int timeoutMs, string logTag)
+        {
+            if (items == null || items.Length == 0) return true;
+
+            int count = items.Length;
+            int cap = maxConcurrency > 0 ? Math.Min(maxConcurrency, count) : count;
+            System.Threading.SemaphoreSlim sem = cap < count ? new System.Threading.SemaphoreSlim(cap, cap) : null;
+            System.Threading.ManualResetEvent allDone = new System.Threading.ManualResetEvent(false);
+            int pendingWorkers = count;
+            int owners = count + 1;
+            string tag = string.IsNullOrEmpty(logTag) ? "async.worker" : logTag;
+
+            Action releaseOwner = delegate
+            {
+                if (System.Threading.Interlocked.Decrement(ref owners) == 0)
+                {
+                    try { allDone.Dispose(); } catch { }
+                    if (sem != null) { try { sem.Dispose(); } catch { } }
+                }
+            };
+
+            try
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    int idx = i;
+                    Action<int> fn = items[idx];
+                    bool queued = false;
+                    try
+                    {
+                        queued = System.Threading.ThreadPool.QueueUserWorkItem(delegate
+                        {
+                            bool acquired = false;
+                            try
+                            {
+                                if (sem != null)
+                                {
+                                    sem.Wait();
+                                    acquired = true;
+                                }
+                                if (fn != null) fn(idx);
+                            }
+                            catch (Exception ex)
+                            {
+                                try { Log.Write(tag, ex.Message); } catch { }
+                            }
+                            finally
+                            {
+                                if (acquired && sem != null)
+                                {
+                                    try { sem.Release(); } catch { }
+                                }
+                                if (System.Threading.Interlocked.Decrement(ref pendingWorkers) == 0)
+                                {
+                                    try { allDone.Set(); } catch { }
+                                }
+                                releaseOwner();
+                            }
+                        });
+                    }
+                    catch (Exception ex)
+                    {
+                        try { Log.Write(tag, ex.Message); } catch { }
+                    }
+                    if (!queued)
+                    {
+                        if (System.Threading.Interlocked.Decrement(ref pendingWorkers) == 0)
+                        {
+                            try { allDone.Set(); } catch { }
+                        }
+                        releaseOwner();
+                    }
+                }
+
+                return timeoutMs > 0 ? allDone.WaitOne(timeoutMs) : allDone.WaitOne();
+            }
+            finally
+            {
+                releaseOwner();
+            }
+        }
+    }
 }

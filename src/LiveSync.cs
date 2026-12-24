@@ -89,8 +89,16 @@ namespace HaruLauncher
                 }
             });
 
-            _pollTimer = new Timer(delegate { PeriodicTick(); }, null, 5000, 5000);
-            _communityTimer = new Timer(delegate { RefreshCommunityLive(false); }, null, 600, 10 * 60 * 1000);
+            _pollTimer = new Timer(delegate
+            {
+                try { PeriodicTick(); }
+                catch (Exception ex) { Log.Write("livesync.bg", ex.Message); }
+            }, null, 5000, 5000);
+            _communityTimer = new Timer(delegate
+            {
+                try { RefreshCommunityLive(false); }
+                catch (Exception ex) { Log.Write("livesync.bg", ex.Message); }
+            }, null, 600, 10 * 60 * 1000);
         }
 
         private static void PeriodicTick()
@@ -238,7 +246,11 @@ namespace HaruLauncher
             {
                 if (_debounceTimer == null)
                 {
-                    _debounceTimer = new Timer(delegate { Reconcile("fs-event"); }, null, 450, Timeout.Infinite);
+                    _debounceTimer = new Timer(delegate
+                    {
+                        try { Reconcile("fs-event"); }
+                        catch (Exception ex) { Log.Write("livesync.bg", ex.Message); }
+                    }, null, 450, Timeout.Infinite);
                 }
                 else
                 {
@@ -2747,7 +2759,11 @@ namespace HaruLauncher
         {
             if (force || (DateTime.UtcNow - _communityFetchedUtc).TotalMinutes >= 10)
             {
-                ThreadPool.QueueUserWorkItem(delegate { RefreshCommunityLive(force); });
+                ThreadPool.QueueUserWorkItem(delegate
+                {
+                    try { RefreshCommunityLive(force); }
+                    catch (Exception ex) { Log.Write("livesync.bg", ex.Message); }
+                });
             }
 
             Dictionary<string, object> res = Status();

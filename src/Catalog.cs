@@ -63,40 +63,25 @@ namespace HaruLauncher
             System.Threading.ThreadPool.QueueUserWorkItem(delegate
             {
                 try { FetchAndCache(); }
+                catch (Exception ex) { Log.Write("catalog.refresh", ex.Message); }
                 finally { lock (Sync) { _refreshing = false; } }
             });
         }
 
         private static List<Dictionary<string, object>> FetchAndCache()
         {
-            string communityRaw = "";
-            string trackerRaw = "";
-            string activityRaw = "";
-
-            using (System.Threading.ManualResetEvent doneCommunity = new System.Threading.ManualResetEvent(false))
-            using (System.Threading.ManualResetEvent doneTracker = new System.Threading.ManualResetEvent(false))
-            using (System.Threading.ManualResetEvent doneActivity = new System.Threading.ManualResetEvent(false))
+            string[] raw = new string[3];
+            Action<int>[] tasks = new Action<int>[]
             {
-                System.Threading.ThreadPool.QueueUserWorkItem(delegate
-                {
-                    try { communityRaw = Net.Get(PortWatchCommunityUrl, 10000); }
-                    catch { }
-                    finally { doneCommunity.Set(); }
-                });
-                System.Threading.ThreadPool.QueueUserWorkItem(delegate
-                {
-                    try { trackerRaw = Net.Get(PortWatchUrl, 10000); }
-                    catch { }
-                    finally { doneTracker.Set(); }
-                });
-                System.Threading.ThreadPool.QueueUserWorkItem(delegate
-                {
-                    try { activityRaw = Net.Get(ActivityUrl, 10000); }
-                    catch { }
-                    finally { doneActivity.Set(); }
-                });
-                System.Threading.WaitHandle.WaitAll(new System.Threading.WaitHandle[] { doneCommunity, doneTracker, doneActivity }, 12000);
-            }
+                delegate (int idx) { System.Threading.Interlocked.Exchange(ref raw[idx], Net.Get(PortWatchCommunityUrl, 10000)); },
+                delegate (int idx) { System.Threading.Interlocked.Exchange(ref raw[idx], Net.Get(PortWatchUrl, 10000)); },
+                delegate (int idx) { System.Threading.Interlocked.Exchange(ref raw[idx], Net.Get(ActivityUrl, 10000)); }
+            };
+            AsyncWork.RunParallelWithTimeout(tasks, 3, 12000, "catalog.fetch");
+
+            string communityRaw = System.Threading.Interlocked.CompareExchange(ref raw[0], null, null) ?? "";
+            string trackerRaw = System.Threading.Interlocked.CompareExchange(ref raw[1], null, null) ?? "";
+            string activityRaw = System.Threading.Interlocked.CompareExchange(ref raw[2], null, null) ?? "";
 
             List<Dictionary<string, object>> builds = new List<Dictionary<string, object>>();
             bool online = false;

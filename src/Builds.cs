@@ -3499,31 +3499,38 @@ namespace HaruLauncher
                 }
                 System.Threading.ThreadPool.QueueUserWorkItem(delegate
                 {
-                    using (process)
+                    try
                     {
-                        process.WaitForExit();
-                        int exitCode = process.ExitCode;
-                        if(String.IsNullOrEmpty(metricsFile))RecordExit(buildId,exitCode);
-                        lock (ConsoleLock)
+                        using (process)
                         {
-                            if (session == consoleSession) consoleExitCode = exitCode;
-                            WriteConsole(session, "Processo encerrado · código " + exitCode);
-                            if (exitCode != 0)
+                            process.WaitForExit();
+                            int exitCode = process.ExitCode;
+                            if(String.IsNullOrEmpty(metricsFile))RecordExit(buildId,exitCode);
+                            lock (ConsoleLock)
                             {
-                                string diag = Optimizer.DiagnoseExitCode(exitCode);
-                                if (diag.Length > 0) WriteConsole(session, diag);
+                                if (session == consoleSession) consoleExitCode = exitCode;
+                                WriteConsole(session, "Processo encerrado · código " + exitCode);
+                                if (exitCode != 0)
+                                {
+                                    string diag = Optimizer.DiagnoseExitCode(exitCode);
+                                    if (diag.Length > 0) WriteConsole(session, diag);
+                                }
+                            }
+                            StopCompanionHelpers();
+                            lock (Updates.FilesLock) {
+                                if (gamePid == pid) {
+                                    gamePid = 0;
+                                    Optimizer.NotifyGameExited(pid);
+                                    LauncherForm.SetGameMode(false);
+                                    try { Saves.SyncProfile(buildId,false); }
+                                    catch (Exception ex) { Log.Write("saves.sync",ex.Message); WriteConsole(session,ex.Message); }
+                                }
                             }
                         }
-                        StopCompanionHelpers();
-                        lock (Updates.FilesLock) {
-                            if (gamePid == pid) {
-                                gamePid = 0;
-                                Optimizer.NotifyGameExited(pid);
-                                LauncherForm.SetGameMode(false);
-                                try { Saves.SyncProfile(buildId,false); }
-                                catch (Exception ex) { Log.Write("saves.sync",ex.Message); WriteConsole(session,ex.Message); }
-                            }
-                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Write("builds.exitwatch", ex.Message);
                     }
                 });
                 result["ok"] = true;

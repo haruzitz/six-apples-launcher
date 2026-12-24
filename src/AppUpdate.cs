@@ -41,15 +41,19 @@ namespace HaruLauncher
         internal static void Request(bool install){
             if(!Managed)return;
             if(install && (owner==null || owner.IsDisposed))return;
-            System.Threading.ThreadPool.QueueUserWorkItem(delegate{lock(gate)Check(owner,install);});
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                try { lock (gate) Check(owner, install); }
+                catch (Exception ex) { Log.Write("appupdate.bg", ex.Message); }
+            });
         }
         internal static void Watch(Form form)
         {
             // Only managed installations update themselves. Never overwrite a development checkout.
             if (!Managed) return;
             owner=form;
-            watcher = new System.Threading.Timer(delegate { Request(false); },null,2500,6*60*60*1000);
-            form.FormClosed += delegate { watcher.Dispose(); };
+            watcher = new System.Threading.Timer(delegate { try { Request(false); } catch { } },null,2500,6*60*60*1000);
+            form.FormClosed += delegate { try { if (watcher != null) watcher.Dispose(); } catch { } };
         }
         internal static bool Verify(string version,string hash,string signature)
         {

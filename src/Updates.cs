@@ -50,7 +50,11 @@ namespace HaruLauncher
                 if (_worker != null && _worker.IsAlive) return;
             }
 
-            _worker = new Thread(new ThreadStart(delegate { Check(force); }));
+            _worker = new Thread(new ThreadStart(delegate
+            {
+                try { Check(force); }
+                catch (Exception ex) { Log.Write("updates.check", ex.Message); }
+            }));
             _worker.IsBackground = true;
             _worker.Start();
         }
@@ -63,36 +67,25 @@ namespace HaruLauncher
             List<Dictionary<string, object>> installed = Builds.Installed();
             Dictionary<string, object>[] slots = new Dictionary<string, object>[installed.Count];
             string vendor = Json.Str(Json.PathGetRaw(Hardware.Report(), "gpu.vendor"), "").ToLowerInvariant();
-            using (SemaphoreSlim sem = new SemaphoreSlim(4, 4))
+            Action<int>[] tasks = new Action<int>[installed.Count];
+            for (int i = 0; i < installed.Count; i++)
             {
-                List<ManualResetEvent> events = new List<ManualResetEvent>();
-                for (int i = 0; i < installed.Count; i++)
+                Dictionary<string, object> build = installed[i];
+                tasks[i] = delegate (int idx)
                 {
-                    int idx = i;
-                    Dictionary<string, object> build = installed[idx];
-                    ManualResetEvent done = new ManualResetEvent(false);
-                    events.Add(done);
-                    ThreadPool.QueueUserWorkItem(delegate
-                    {
-                        sem.Wait();
-                        try { slots[idx] = CheckSingleBuild(build, vendor, force); }
-                        catch { }
-                        finally { sem.Release(); done.Set(); }
-                    });
-                }
-                if (events.Count > 0)
-                {
-                    foreach (ManualResetEvent ev in events)
-                    {
-                        ev.WaitOne(25000);
-                        ev.Dispose();
-                    }
-                }
+                    Dictionary<string, object> checkedBuild = CheckSingleBuild(build, vendor, force);
+                    Interlocked.Exchange(ref slots[idx], checkedBuild);
+                };
+            }
+            if (tasks.Length > 0)
+            {
+                AsyncWork.RunParallelWithTimeout(tasks, 4, 25000, "updates.worker");
             }
             List<Dictionary<string, object>> results = new List<Dictionary<string, object>>();
             for (int i = 0; i < slots.Length; i++)
             {
-                if (slots[i] != null) results.Add(slots[i]);
+                Dictionary<string, object> slot = Interlocked.CompareExchange(ref slots[i], null, null);
+                if (slot != null) results.Add(slot);
             }
 
             Dictionary<string, Dictionary<string, object>> next = new Dictionary<string, Dictionary<string, object>>();

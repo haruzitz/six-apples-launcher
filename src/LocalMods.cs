@@ -960,44 +960,60 @@ namespace HaruLauncher
 
             ThreadPool.QueueUserWorkItem(delegate
             {
-                Dictionary<string, object> finalRes = ExecuteRemoveZeroTrace(cleanId, delegate(string phase, int pct, string msg)
+                Dictionary<string, object> finalRes;
+                try
+                {
+                    finalRes = ExecuteRemoveZeroTrace(cleanId, delegate(string phase, int pct, string msg)
+                    {
+                        lock (RemoveTasksLock)
+                        {
+                            Dictionary<string, object> t;
+                            if (!RemoveTasks.TryGetValue(taskId, out t)) return;
+                            t["phase"] = phase;
+                            t["percent"] = pct;
+                            t["message"] = msg;
+                            List<string> l = (List<string>)t["logs"];
+                            if (l.Count == 0 || l[l.Count - 1] != msg) l.Add(msg);
+                        }
+                    });
+                }
+                catch (Exception ex)
+                {
+                    Log.Write("localmods.remove.bg", cleanId + " -> " + ex.Message);
+                    finalRes = new Dictionary<string, object> { { "ok", false }, { "error", ex.Message } };
+                }
+
+                try
                 {
                     lock (RemoveTasksLock)
                     {
                         Dictionary<string, object> t;
                         if (!RemoveTasks.TryGetValue(taskId, out t)) return;
-                        t["phase"] = phase;
-                        t["percent"] = pct;
-                        t["message"] = msg;
-                        List<string> l = (List<string>)t["logs"];
-                        if (l.Count == 0 || l[l.Count - 1] != msg) l.Add(msg);
+                        bool ok = Json.Bool(Json.Opt(finalRes, "ok"), false);
+                        t["ok"] = ok;
+                        t["done"] = true;
+                        t["phase"] = ok ? "done" : "error";
+                        t["percent"] = 100;
+                        t["removedFiles"] = Json.Int(Json.Opt(finalRes, "removedFiles"), 0);
+                        t["removedDirs"] = Json.Int(Json.Opt(finalRes, "removedDirs"), 0);
+                        t["cleanedPorts"] = Json.Int(Json.Opt(finalRes, "cleanedPorts"), 0);
+                        t["freedBytes"] = finalRes.ContainsKey("freedBytes") ? finalRes["freedBytes"] : 0L;
+                        t["lockedItems"] = finalRes.ContainsKey("lockedItems") ? finalRes["lockedItems"] : new string[0];
+                        if (ok)
+                        {
+                            t["summary"] = Json.Str(Json.Opt(finalRes, "message"), "Mod removido sem rastros.");
+                            t["message"] = t["summary"];
+                        }
+                        else
+                        {
+                            t["error"] = Json.Str(Json.Opt(finalRes, "error"), "Falha ao remover mod.");
+                            t["message"] = t["error"];
+                        }
                     }
-                });
-
-                lock (RemoveTasksLock)
+                }
+                catch (Exception ex)
                 {
-                    Dictionary<string, object> t;
-                    if (!RemoveTasks.TryGetValue(taskId, out t)) return;
-                    bool ok = Json.Bool(Json.Opt(finalRes, "ok"), false);
-                    t["ok"] = ok;
-                    t["done"] = true;
-                    t["phase"] = ok ? "done" : "error";
-                    t["percent"] = 100;
-                    t["removedFiles"] = Json.Int(Json.Opt(finalRes, "removedFiles"), 0);
-                    t["removedDirs"] = Json.Int(Json.Opt(finalRes, "removedDirs"), 0);
-                    t["cleanedPorts"] = Json.Int(Json.Opt(finalRes, "cleanedPorts"), 0);
-                    t["freedBytes"] = finalRes.ContainsKey("freedBytes") ? finalRes["freedBytes"] : 0L;
-                    t["lockedItems"] = finalRes.ContainsKey("lockedItems") ? finalRes["lockedItems"] : new string[0];
-                    if (ok)
-                    {
-                        t["summary"] = Json.Str(Json.Opt(finalRes, "message"), "Mod removido sem rastros.");
-                        t["message"] = t["summary"];
-                    }
-                    else
-                    {
-                        t["error"] = Json.Str(Json.Opt(finalRes, "error"), "Falha ao remover mod.");
-                        t["message"] = t["error"];
-                    }
+                    Log.Write("localmods.remove.bg", cleanId + " -> " + ex.Message);
                 }
             });
 
@@ -1550,21 +1566,21 @@ namespace HaruLauncher
 
             ThreadPool.QueueUserWorkItem(delegate
             {
-                while (job.Status == "queued" || job.Status == "downloading") Thread.Sleep(350);
-                if (job.Status != "done")
-                {
-                    SetUpdateCache(id, new Dictionary<string, object>
-                    {
-                        { "latestVersion", tag },
-                        { "updateAvailable", true },
-                        { "updateState", "error" },
-                        { "updateMessage", "Falha no download: " + job.Error }
-                    });
-                    return;
-                }
-
                 try
                 {
+                    while (job.Status == "queued" || job.Status == "downloading") Thread.Sleep(350);
+                    if (job.Status != "done")
+                    {
+                        SetUpdateCache(id, new Dictionary<string, object>
+                        {
+                            { "latestVersion", tag },
+                            { "updateAvailable", true },
+                            { "updateState", "error" },
+                            { "updateMessage", "Falha no download: " + job.Error }
+                        });
+                        return;
+                    }
+
                     lock (Updates.FilesLock)
                     {
                         string payload = Path.Combine(modDir, "payload");

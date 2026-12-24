@@ -414,17 +414,17 @@ namespace HaruLauncher
             Dictionary<string, object> sourceSnapshot = source;
             ThreadPool.QueueUserWorkItem(delegate
             {
-                while (job.Status == "queued" || job.Status == "downloading")
-                {
-                    Thread.Sleep(350);
-                }
-                if (job.Status != "done")
-                {
-                    Log.Write("mods.install", id + " download falhou: " + job.Error);
-                    return;
-                }
                 try
                 {
+                    while (job.Status == "queued" || job.Status == "downloading")
+                    {
+                        Thread.Sleep(350);
+                    }
+                    if (job.Status != "done")
+                    {
+                        Log.Write("mods.install", id + " download falhou: " + job.Error);
+                        return;
+                    }
                     lock (Updates.FilesLock)
                     {
                         string payload = Path.Combine(modDir, "payload");

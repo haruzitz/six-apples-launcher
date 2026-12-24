@@ -1695,7 +1695,9 @@ class ProfileTests
         ViseAndModSystemTests();
         // Resolution (LARP_RESOLUTION) & Corote runtime provisioning regression tests
         ResolutionAndCoroteRuntimeTests();
-        Console.WriteLine("Six Apples Trainer integration + Corote flagship + hardware cache + vodka redirect + VISE/mod + resolution/runtime fixes passed");
+        // Concurrency timeout & late-worker ObjectDisposedException regression tests
+        ConcurrencyCrashSafetyTests();
+        Console.WriteLine("Six Apples Trainer integration + Corote flagship + hardware cache + vodka redirect + VISE/mod + resolution/runtime + concurrency safety passed");
     }
 
     static void ViseAndModSystemTests()
@@ -1934,5 +1936,65 @@ class ProfileTests
               "PipelineLine captures D3D12 0x887E0003 error message: " + capturedErr);
 
         Console.WriteLine("Resolution (LARP_RESOLUTION) & Corote runtime regression tests passed");
+    }
+
+    static void ConcurrencyCrashSafetyTests()
+    {
+        var asyncType = typeof(Builds).Assembly.GetType("HaruLauncher.AsyncWork");
+        Check(asyncType != null, "Located AsyncWork helper type");
+        var runParallel = asyncType.GetMethod("RunParallelWithTimeout", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+        Check(runParallel != null, "Located RunParallelWithTimeout method");
+
+        // 1. Timeout + throwing worker + slow late-completing workers must NEVER throw ObjectDisposedException
+        int completedCount = 0;
+        Action<int>[] slowTasks = new Action<int>[6];
+        for (int i = 0; i < slowTasks.Length; i++)
+        {
+            slowTasks[i] = delegate (int idx)
+            {
+                if (idx == 0)
+                {
+                    System.Threading.Thread.Sleep(5);
+                    System.Threading.Interlocked.Increment(ref completedCount);
+                }
+                else if (idx == 1)
+                {
+                    throw new InvalidOperationException("simulated worker boom");
+                }
+                else
+                {
+                    System.Threading.Thread.Sleep(180);
+                    System.Threading.Interlocked.Increment(ref completedCount);
+                }
+            };
+        }
+        bool timedResult = (bool)runParallel.Invoke(null, new object[] { slowTasks, 2, 40, "test.timeout" });
+        Check(!timedResult, "RunParallelWithTimeout returns false on timeout without blocking indefinitely");
+
+        // Wait for all 5 non-throwing workers to finish AFTER timeout (verifying sem.Release & allDone.Set succeed)
+        var sw = Stopwatch.StartNew();
+        while (System.Threading.Thread.VolatileRead(ref completedCount) < 5 && sw.ElapsedMilliseconds < 2500)
+        {
+            System.Threading.Thread.Sleep(25);
+        }
+        Check(System.Threading.Thread.VolatileRead(ref completedCount) == 5,
+              "All non-throwing workers finished cleanly after timeout without ObjectDisposedException (got " + completedCount + "/5)");
+
+        // 2. Normal completion within timeout returns true and executes every item
+        int fastCount = 0;
+        Action<int>[] fastTasks = new Action<int>[5];
+        for (int i = 0; i < fastTasks.Length; i++)
+        {
+            fastTasks[i] = delegate (int idx)
+            {
+                System.Threading.Thread.Sleep(5);
+                System.Threading.Interlocked.Increment(ref fastCount);
+            };
+        }
+        bool fastResult = (bool)runParallel.Invoke(null, new object[] { fastTasks, 3, 2000, "test.fast" });
+        Check(fastResult && System.Threading.Thread.VolatileRead(ref fastCount) == 5,
+              "RunParallelWithTimeout returns true when all workers finish within timeout");
+
+        Console.WriteLine("Concurrency timeout & late-worker safety regression tests passed");
     }
 }

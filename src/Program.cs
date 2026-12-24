@@ -369,6 +369,15 @@ namespace HaruLauncher
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException += delegate (object sender, System.Threading.ThreadExceptionEventArgs e)
+            {
+                try { Log.Write("ui.unhandled", e.Exception != null ? e.Exception.ToString() : "unknown"); } catch { }
+            };
+            AppDomain.CurrentDomain.UnhandledException += delegate (object sender, UnhandledExceptionEventArgs e)
+            {
+                try { Log.Write("app.fatal", e.ExceptionObject != null ? e.ExceptionObject.ToString() : "unknown"); } catch { }
+            };
 
             int port = 0;
             bool headless = false;
@@ -459,16 +468,27 @@ namespace HaruLauncher
         {
             System.Threading.ThreadPool.QueueUserWorkItem(delegate
             {
-                System.Threading.Thread.Sleep(5000);
-                Updates.StartCheck(true);
+                try
+                {
+                    System.Threading.Thread.Sleep(5000);
+                    Updates.StartCheck(true);
+                }
+                catch (Exception ex) { Log.Write("updates.watcher", ex.Message); }
             });
 
             updateWatcher = new System.Threading.Timer(
-                delegate { Updates.StartCheck(false); },
+                delegate
+                {
+                    try { Updates.StartCheck(false); }
+                    catch (Exception ex) { Log.Write("updates.watcher", ex.Message); }
+                },
                 null,
                 TimeSpan.FromMinutes(20),
                 TimeSpan.FromMinutes(20));
-            Application.ApplicationExit += delegate { updateWatcher.Dispose(); };
+            Application.ApplicationExit += delegate
+            {
+                try { if (updateWatcher != null) updateWatcher.Dispose(); } catch { }
+            };
         }
     }
 }

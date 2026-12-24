@@ -834,10 +834,10 @@ namespace HaruLauncher
             {
                 ThreadPool.QueueUserWorkItem(delegate
                 {
-                    while (job.Status == "queued" || job.Status == "downloading") Thread.Sleep(350);
-                    if (job.Status != "done" || !File.Exists(destExe)) return;
                     try
                     {
+                        while (job.Status == "queued" || job.Status == "downloading") Thread.Sleep(350);
+                        if (job.Status != "done" || !File.Exists(destExe)) return;
                         string actualSha = "";
                         using (FileStream fs = File.OpenRead(destExe))
                         using (SHA256 sha = SHA256.Create())
@@ -1029,25 +1029,29 @@ namespace HaruLauncher
 
                 op.BytesReceivedChanged += delegate
                 {
-                    if (IsDisposed) return;
+                    if (IsDisposed || !IsHandleCreated) return;
                     long got = op.BytesReceived;
                     long total = op.TotalBytesToReceive.HasValue ? (long)op.TotalBytesToReceive.Value : 0L;
-                    BeginInvoke(new Action(delegate
+                    try
                     {
-                        if (IsDisposed) return;
-                        if (total > 0)
+                        BeginInvoke(new Action(delegate
                         {
-                            int pct = (int)Math.Min(100L, Math.Max(0L, (got * 100L) / total));
-                            _progress.Style = ProgressBarStyle.Continuous;
-                            _progress.Value = pct;
-                            SetStatus("Baixando " + origName + ": " + Fmt.Bytes(got) + " / " + Fmt.Bytes(total) + " (" + pct + "%)");
-                        }
-                        else
-                        {
-                            _progress.Style = ProgressBarStyle.Marquee;
-                            SetStatus("Baixando " + origName + ": " + Fmt.Bytes(got));
-                        }
-                    }));
+                            if (IsDisposed) return;
+                            if (total > 0)
+                            {
+                                int pct = (int)Math.Min(100L, Math.Max(0L, (got * 100L) / total));
+                                _progress.Style = ProgressBarStyle.Continuous;
+                                _progress.Value = pct;
+                                SetStatus("Baixando " + origName + ": " + Fmt.Bytes(got) + " / " + Fmt.Bytes(total) + " (" + pct + "%)");
+                            }
+                            else
+                            {
+                                _progress.Style = ProgressBarStyle.Marquee;
+                                SetStatus("Baixando " + origName + ": " + Fmt.Bytes(got));
+                            }
+                        }));
+                    }
+                    catch { }
                 };
 
                 op.StateChanged += delegate
@@ -1057,44 +1061,73 @@ namespace HaruLauncher
                     {
                         if (_installing) return;
                         _installing = true;
-                        BeginInvoke(new Action(delegate
+                        if (!IsDisposed && IsHandleCreated)
                         {
-                            _progress.Style = ProgressBarStyle.Marquee;
-                            SetStatus("Extraindo e instalando '" + _modTitle + "' em todos os ports...");
-                        }));
+                            try
+                            {
+                                BeginInvoke(new Action(delegate
+                                {
+                                    if (IsDisposed) return;
+                                    _progress.Style = ProgressBarStyle.Marquee;
+                                    SetStatus("Extraindo e instalando '" + _modTitle + "' em todos os ports...");
+                                }));
+                            }
+                            catch { }
+                        }
 
                         ThreadPool.QueueUserWorkItem(delegate
                         {
-                            Dictionary<string, object> imp = SixMods.ImportDownloadedArchive(destPath, _sixmodsId, _modTitle, _targetUrl);
-                            if (IsDisposed) return;
-                            BeginInvoke(new Action(delegate
+                            try
                             {
-                                if (IsDisposed) return;
-                                _progress.Style = ProgressBarStyle.Continuous;
-                                if (Json.Bool(Json.Opt(imp, "ok"), false))
+                                Dictionary<string, object> imp = SixMods.ImportDownloadedArchive(destPath, _sixmodsId, _modTitle, _targetUrl);
+                                if (IsDisposed || !IsHandleCreated) return;
+                                try
                                 {
-                                    _progress.Value = 100;
-                                    SetStatus(Json.Str(Json.Opt(imp, "message"), "Instalado com sucesso!"));
-                                    System.Windows.Forms.Timer closeTimer = new System.Windows.Forms.Timer();
-                                    closeTimer.Interval = 1100;
-                                    closeTimer.Tick += delegate { closeTimer.Stop(); closeTimer.Dispose(); if (!IsDisposed) Close(); };
-                                    closeTimer.Start();
+                                    BeginInvoke(new Action(delegate
+                                    {
+                                        if (IsDisposed) return;
+                                        _progress.Style = ProgressBarStyle.Continuous;
+                                        if (Json.Bool(Json.Opt(imp, "ok"), false))
+                                        {
+                                            _progress.Value = 100;
+                                            SetStatus(Json.Str(Json.Opt(imp, "message"), "Instalado com sucesso!"));
+                                            System.Windows.Forms.Timer closeTimer = new System.Windows.Forms.Timer();
+                                            closeTimer.Interval = 1100;
+                                            closeTimer.Tick += delegate { closeTimer.Stop(); closeTimer.Dispose(); if (!IsDisposed) Close(); };
+                                            closeTimer.Start();
+                                        }
+                                        else
+                                        {
+                                            _installing = false;
+                                            SetStatus("Falha na instalação: " + Json.Str(Json.Opt(imp, "error"), "erro desconhecido"));
+                                        }
+                                    }));
                                 }
-                                else
-                                {
-                                    _installing = false;
-                                    SetStatus("Falha na instalação: " + Json.Str(Json.Opt(imp, "error"), "erro desconhecido"));
-                                }
-                            }));
+                                catch { }
+                            }
+                            catch (Exception ex)
+                            {
+                                Log.Write("sixmods.install.bg", ex.Message);
+                                _installing = false;
+                                SetStatus("Falha na instalação: " + ex.Message);
+                            }
                         });
                     }
                     else if (op.State == CoreWebView2DownloadState.Interrupted)
                     {
-                        BeginInvoke(new Action(delegate
+                        if (!IsDisposed && IsHandleCreated)
                         {
-                            _progress.Visible = false;
-                            SetStatus("Download interrompido (" + op.InterruptReason + "). Tente clicar em Download novamente.");
-                        }));
+                            try
+                            {
+                                BeginInvoke(new Action(delegate
+                                {
+                                    if (IsDisposed) return;
+                                    _progress.Visible = false;
+                                    SetStatus("Download interrompido (" + op.InterruptReason + "). Tente clicar em Download novamente.");
+                                }));
+                            }
+                            catch { }
+                        }
                     }
                 };
             }
