@@ -28,6 +28,7 @@
 - **🔗 Real-Time Live Sync Engine:** Saves, mods, TrueKeys bindings, graphics presets, and achievements stay synced across every installed port automatically.
 - **📦 Universal Port Installer & Auto-Updater:** Install directly from **Frankenstein** *(official featured port · [luiksksk/frankenstein](https://github.com/luiksksk/frankenstein))*, **Clancy**, **PortWatch VI**, **actiVIty**, and **Kelvaroq** with SHA-256 verification and rollback backups (`backups/builds/`).
 - **🧩 Triple Mod Store & Zero-Trace Removal:** **GTA6-Mods.fr** (localized to your launcher language), **VIEX**, and **PortWatch VI** with 1-click install, **"Update all"** batch updater, and live-progress zero-trace mod removal.
+- **🌐 AmericasM Servers (Online tab):** see the open servers from [americasm.tech](https://americasm.tech), search them and join. Joining needs AmericasM installed separately and uses its own port and game settings.
 - **🏆 Local Achievements (`F7`) + Safe Migration Wizard + 12 Languages:** Steam/PS5/Xbox-style unlock popups, 100% checklist, interactive Leonida map, copy-only migration from other launchers, and **VISE v0.9.9** + **ViceCrash** diagnostics + RSA-signed self-updates.
 
 ### Screenshots
@@ -73,6 +74,7 @@ Feito no Brasil para o mundo inteiro 🇧🇷🌎 — o **Six Apples Launcher** 
 - **🎮 Six Apples Trainer v2.0.2 (`F6`):** **5.900+ itens** com **2.957 fotos reais de preview**, 12 temas com partículas, 12 idiomas, neve real & 8 estações dinâmicas, Modo Zumbi, Orbital Strike, Gravity Gun, Carros Voadores, 1ª Pessoa, Drone Freecam e Guarda-Costas — validado na VM real do **VISE 0.9.9**.
 - **⚡ Abertura Instantânea & Baixo Consumo:** cache persistente de hardware, carregamento paralelo de catálogos/updates, capas otimizadas (**41,7 MB → 5,3 MB**), animações pausadas durante o jogo e suspensão automática do WebView2 (**Modo Jogo**).
 - **🔗 Live Sync + Loja Tripla de Mods:** **GTA6-Mods.fr** (no seu idioma), **VIEX** e **PortWatch VI**, atualização em lote e remoção sem deixar rastros com barra de progresso.
+- **🌐 Servidores AmericasM (aba Online):** veja os servidores abertos do [americasm.tech](https://americasm.tech), busque e entre. Para entrar é preciso ter o AmericasM instalado à parte; ele usa o próprio port e os próprios ajustes do jogo.
 - **🏆 Conquistas Locais (`F7`) + Migração Segura + 12 Idiomas:** popups estilo Steam/PS5/Xbox, checklist 100%, assistente de migração somente-cópia (sem apagar nada da origem) e auto-update assinado com RSA + SHA-256.
 
 ---

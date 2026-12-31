@@ -529,6 +529,8 @@ namespace HaruLauncher
                 case "POST /api/launch":
                     return Builds.Launch(Json.Str(Json.Opt(ctx.Body, "buildId"), ""), Json.Bool(Json.Opt(ctx.Body, "online"), false), Json.Str(Json.Opt(ctx.Body, "args"), ""));
                 case "GET /api/launch/multiplayer": return WrapList("mods", Builds.MultiplayerMods());
+                case "GET /api/americasm/servers": return AmericasM.Servers();
+                case "POST /api/americasm/join": return AmericasM.Join(Json.Str(Json.Opt(ctx.Body, "id"), ""));
                 case "POST /api/open-folder":
                     {
                         try

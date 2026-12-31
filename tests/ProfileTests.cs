@@ -129,6 +129,30 @@ class ProfileTests
         Console.WriteLine("Migration tests passed");
     }
 
+    static void AmericasMServers()
+    {
+        string id = "cta:" + new string('a', 32);
+        var servers = AmericasM.ParseServers("[" +
+            "{\"server_id\":\"" + id + "\",\"name\":\"Quiet\",\"players\":\"9\",\"max_players\":-1,\"tags\":\"x\",\"whitelisted\":\"yes\"}," +
+            "{\"server_id\":\"cta:" + new string('b', 32) + "\",\"name\":\" Two\\nlines\\u202e <b> \",\"description\":\"" + new string('d', 500) +
+                "\",\"players\":3,\"max_players\":64,\"tags\":[\"rp\",7,\"\",\"a\",\"b\",\"c\",\"d\",\"e\"],\"whitelisted\":true}," +
+            "{\"server_id\":\"cta:../x\",\"name\":\"Bad id\"},{\"server_id\":\"" + id + "\",\"name\":\" \"},null,5]");
+        Check(servers.Count == 2 && (string)servers[1]["name"] == "Quiet" && (int)servers[1]["players"] == 0 &&
+            (int)servers[1]["maxPlayers"] == 0 && !(bool)servers[1]["whitelisted"], "server types and order");
+        Check((string)servers[0]["name"] == "Two lines <b>" && ((string)servers[0]["description"]).Length == 221 &&
+            ((System.Collections.Generic.List<string>)servers[0]["tags"]).Count == 5 && (bool)servers[0]["whitelisted"], "server texts");
+        foreach (string bad in new[] { "<html>", "{}", "" })
+        {
+            bool refused = false;
+            try { AmericasM.ParseServers(bad); } catch { refused = true; }
+            Check(refused, "server list accepted: " + bad);
+        }
+        Check(AmericasM.JoinLink(id) == "americasm://connect/" + id, "join link");
+        foreach (string bad in new[] { null, "", id + "\n", id.ToUpperInvariant(), id + "0", id + "?x=1" })
+            Check(!AmericasM.ValidId(bad) && (string)AmericasM.Join(bad)["reason"] == "invalid", "server id accepted: " + bad);
+        Console.WriteLine("AmericasM servers: list, texts and join link");
+    }
+
     static void Run()
     {
         Check(Paths.Root.StartsWith(Path.Combine(Path.GetTempPath(), "Haru test "), StringComparison.OrdinalIgnoreCase), "isolated fixture");
@@ -151,6 +175,7 @@ class ProfileTests
         var hw = Hardware.Report();
         Console.WriteLine("Hardware: {0} / {1} MiB", Json.PathGetRaw(hw, "gpu.name"), Json.PathGetRaw(hw, "gpu.vramMb"));
         NativeSettings();
+        AmericasMServers();
         Environment.SetEnvironmentVariable("LARP_HARU_VODKA", "0");
         Check(Builds.Installed().Count == 1 && (string)Builds.Installed()[0]["id"] == "clancy", "official catalog");
         var flags=BindingFlags.Static|BindingFlags.NonPublic;

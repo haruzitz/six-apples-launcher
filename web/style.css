@@ -987,6 +987,30 @@ body.starting{background:black}
 .sourceNotes summary{font:600 14px var(--font-body);color:#ffd8ed;cursor:pointer;padding:8px 0}
 #onlineDesk article .primary-btn:disabled{background:#24152c85;color:#e9cddd;border:1px solid #ffffff40;opacity:1}
 
+/* Servidores AmericasM (aba Online) */
+#americasmDesk{padding:26px 0 0;margin-top:34px;border:0;border-top:1px solid #ffffff40;border-radius:0;background:none}
+#americasmDesk header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#americasmDesk .text-input{width:clamp(200px,22vw,300px)}
+#americasmDesk p{color:#ffe8f6;line-height:1.6;margin:12px 0}
+#americasmDesk .amIntro{max-width:90ch}
+#americasmDesk .amStatus{color:#ffdaee;font-weight:600}
+#americasmDesk .amStatus.failed{color:#ffda91}
+#americasmDesk .amGet{display:flex;align-items:center;justify-content:space-between;gap:16px;background:#1a102966;border-left:3px solid #ffda91;padding:12px 14px;margin:14px 0}
+#americasmDesk [hidden]{display:none}
+#americasmDesk .amGet a{flex:none;text-decoration:none}
+#americasmDesk .amRow{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:16px;align-items:center;border-bottom:1px solid #ffffff29;padding:13px 14px}
+#americasmDesk .amRow:hover{background:#ffffff12}
+#americasmDesk .amCount{text-align:center;color:#efd5e6}
+#americasmDesk .amCount strong{display:block;font:700 22px/1.1 var(--font-head)}
+#americasmDesk .amCount.live strong{color:#aaffd8}
+#americasmDesk .amName{display:flex;align-items:center;gap:8px;min-width:0}
+#americasmDesk .amName strong{font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#americasmDesk .amName .badge{flex:none}
+#americasmDesk :is(.amTags,.amText){font-size:13px;line-height:1.5;margin-top:3px;overflow-wrap:anywhere}
+#americasmDesk .amTags{color:#ffbddb}
+#americasmDesk .amText{color:#f2d6e8}
+#americasmDesk .amRow .primary-btn:disabled{background:#24152c85;color:#e9cddd;border:1px solid #ffffff40;opacity:1}
+
 /* ============================================================
    SIX APPLES 2.0 - Video Intro, Topbar Pills, Hero, Presets & Live Sync
    ============================================================ */

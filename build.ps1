@@ -28,6 +28,7 @@ $sources = @(
   "$src\Benchmark.cs",
   "$src\Updates.cs",
   "$src\Essentials.cs",
+  "$src\AmericasM.cs",
   "$src\TrueKeys.cs",
   "$src\LiveSync.cs",
   "$src\Server.cs",
