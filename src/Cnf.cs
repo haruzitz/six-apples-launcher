@@ -260,8 +260,14 @@ namespace HaruLauncher
             Dictionary<string, object> res = new Dictionary<string, object> { { "ok", false } };
             try
             {
-                if (string.IsNullOrEmpty(path)) path = Pick();
-                if (path.Length == 0) { res["canceled"] = true; return res; }
+                if (string.IsNullOrEmpty(path))
+                {
+                    // Picking and installing are separate calls so the UI only shows progress while installing.
+                    path = Pick();
+                    res[path.Length == 0 ? "canceled" : "picked"] = true;
+                    res["path"] = path;
+                    return res;
+                }
                 string leaf = Path.GetFileName(path);
                 if (!Regex.IsMatch(leaf, @"^cnf.*\.(7z|zip)$", RegexOptions.IgnoreCase) || !File.Exists(path))
                     throw new IOException("Selecione o pacote do CNF (cnf-….7z).");

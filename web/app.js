@@ -650,7 +650,12 @@ function renderCnfSpotlight() {
         <a class="${installed ? 'ghost-btn small' : 'primary-btn'}" href="https://gofile.io/d/3Qdq4kzG" target="_blank" style="text-decoration:none">${esc(tr('1. Download (226 MB)', '1. Baixar (226 MB)'))}</a>
         <button type="button" class="outline-btn ${installed ? 'small' : ''} js-cnf-install">${esc(installed ? tr('Update from file', 'Atualizar por arquivo') : tr('2. Select file and install', '2. Selecionar arquivo e instalar'))}</button>
       </div>
-    </div>`;
+    </div>
+    ${state.cnfInstalling === 'install' ? `<div class="cnf-installing" role="status">
+      <span>${esc(installed ? tr('Updating CNF… this takes about a minute.', 'Atualizando o CNF… leva cerca de um minuto.') : tr('Installing CNF… this takes about a minute.', 'Instalando o CNF… leva cerca de um minuto.'))}</span>
+      <div class="progress"><i></i></div>
+    </div>` : ''}`;
+  if (state.cnfInstalling) box.querySelectorAll('button').forEach(b => { b.disabled = true; });
   box.querySelector('.js-cnf-install').onclick = () => installCnf();
   const play = box.querySelector('.js-cnf-play');
   if (play) play.onclick = () => { state.selectedBuild = 'cnf'; renderHeroShowcase(); launchBuild('cnf', false); };
@@ -658,9 +663,19 @@ function renderCnfSpotlight() {
 
 async function installCnf(path = '', allowUnknown = false) {
   if (state.cnfInstalling) return;
-  state.cnfInstalling = true;
-  toast(tr('Select the CNF package. Installing takes about a minute.', 'Selecione o pacote do CNF. A instalação leva cerca de um minuto.'), 'ok');
+  state.cnfInstalling = path ? 'install' : 'pick';
+  renderCnfSpotlight();
   try {
+    if (!path) {
+      const pick = await api('/api/builds/cnf-install', { method: 'POST', body: {} });
+      if (!pick.picked) {
+        if (!pick.canceled) toast(pick.error || tr('Could not install CNF.', 'Não foi possível instalar o CNF.'), 'err');
+        return;
+      }
+      path = pick.path;
+      state.cnfInstalling = 'install';
+      renderCnfSpotlight();
+    }
     const res = await api('/api/builds/cnf-install', { method: 'POST', body: { path, allowUnknown } });
     if (res.needsConfirm) {
       confirmDialog(tr('Unrecognized package', 'Pacote não reconhecido'),
@@ -671,10 +686,10 @@ async function installCnf(path = '', allowUnknown = false) {
       toast(tr('CNF installed and linked.', 'CNF instalado e vinculado.'), 'ok');
       await loadHome();
       await loadBuilds();
-    } else if (!res.canceled) toast(res.error || tr('Could not install CNF.', 'Não foi possível instalar o CNF.'), 'err');
+    } else toast(res.error || tr('Could not install CNF.', 'Não foi possível instalar o CNF.'), 'err');
   } catch (e) {
     toast(tr('Could not install CNF.', 'Não foi possível instalar o CNF.'), 'err');
-  } finally { state.cnfInstalling = false; }
+  } finally { state.cnfInstalling = false; renderCnfSpotlight(); }
 }
 
 function splitPortDisplayTitle(rawName) {

@@ -2539,6 +2539,9 @@ body.starting{background:black}
   box-shadow: 0 10px 30px rgba(46, 214, 152, 0.14);
 }
 .official-spotlight[hidden] { display: none; }
+.cnf-installing { position: relative; margin-top: 16px; display: grid; gap: 8px; font-size: 13px; font-weight: 600; }
+.cnf-installing .progress i { width: 35%; animation: cnfInstalling 1.4s ease-in-out infinite; }
+@keyframes cnfInstalling { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
 .official-spotlight-row {
   display: flex;
   flex-wrap: wrap;
