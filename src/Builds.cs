@@ -3312,6 +3312,10 @@ namespace HaruLauncher
             }
             else if (isSuspectNative)
             {
+                // Its author requires it in the game's root.
+                try { RequireGameClosed(); }
+                catch (Exception ex) { result["error"] = ex.Message; return result; }
+                gameExe = GameRoot.Prepare(gameFolder, Path.GetDirectoryName(exe));
                 string cfgConsole = Graphics.ConsoleTargetFor(buildId);
                 int hwVramMb = Json.Int(Json.PathGetRaw(hwReport, "gpu.vramMb"), 0);
                 string defaultConsole = (hwVramMb >= 11500) ? "series-x" : "series-s";
@@ -3398,7 +3402,7 @@ namespace HaruLauncher
                 }
                 else if (isSuspectNative)
                 {
-                    psi.EnvironmentVariables["SUSPECT_NATIVE_GAME_DIR"] = gameFolder;
+                    psi.EnvironmentVariables["SUSPECT_NATIVE_GAME_DIR"] = Path.GetDirectoryName(gameExe);
                     psi.EnvironmentVariables["SUSPECT_NATIVE_DATA_DIR"] = Path.Combine(buildRoot, "data");
                     psi.EnvironmentVariables["SUSPECT_NATIVE_CACHE_DIR"] = Path.Combine(buildRoot, "cache");
                     psi.EnvironmentVariables["SUSPECT_NATIVE_CONTROLS_INI"] = Path.Combine(buildRoot, "controls.ini");

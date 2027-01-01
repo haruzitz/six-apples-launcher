@@ -2816,10 +2816,13 @@ namespace HaruLauncher
             bool hasBinDir = Directory.Exists(Path.Combine(sourceRoot, "bin"));
             string dstBase = hasBinDir ? targetBuildDir : Paths.Ensure(Path.Combine(targetBuildDir, "bin"));
             int copied = 0;
+            string sourceBin = hasBinDir ? Path.Combine(sourceRoot, "bin") : sourceRoot;
+            HashSet<string> gameFiles = GameRoot.Listed(sourceBin);
 
             foreach (string f in Directory.GetFiles(sourceRoot, "*", SearchOption.AllDirectories))
             {
                 if (state.CancelRequested) return copied;
+                if (gameFiles.Count > 0 && f.Length > sourceBin.Length && gameFiles.Contains(f.Substring(sourceBin.Length).TrimStart('\\', '/'))) continue;
                 string rel = f.Substring(sourceRoot.Length).TrimStart('\\', '/').Replace('\\', '/');
                 string lower = rel.ToLowerInvariant();
                 string name = Path.GetFileName(f);

@@ -26,6 +26,7 @@ $sources = @(
   "$src\Kelvaroq.cs",
   "$src\Builds.cs",
   "$src\Cnf.cs",
+  "$src\GameRoot.cs",
   "$src\Kziox.cs",
   "$src\Benchmark.cs",
   "$src\Updates.cs",

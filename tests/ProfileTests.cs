@@ -2183,5 +2183,39 @@ class ProfileTests
               "RunParallelWithTimeout returns true when all workers finish within timeout");
 
         Console.WriteLine("Concurrency timeout & late-worker safety regression tests passed");
+        GameRootTests();
+    }
+
+    static void GameRootTests()
+    {
+        string work = Path.Combine(Path.GetTempPath(), "Haru root " + Guid.NewGuid().ToString("N"));
+        string game = Path.Combine(work, "game"), bin = Path.Combine(work, "bin");
+        string title = Path.Combine(game, "game_scarlett_master.exe"), big = Path.Combine(game, "pack", "a", "big.rpf");
+        Touch(title); Touch(big);
+        using (FileStream f = File.OpenWrite(title)) f.SetLength(17 * 1024 * 1024);
+        using (FileStream f = File.OpenWrite(big)) f.SetLength(17 * 1024 * 1024);
+        File.WriteAllText(Path.Combine(game, "msvcp140.dll"), "game");
+        Touch(Path.Combine(game, "xinput1_4.dll"));
+        Touch(Path.Combine(game, "mods", "other.dll"));
+        Directory.CreateDirectory(bin);
+        File.WriteAllText(Path.Combine(bin, "xinput1_4.dll"), "vise");
+        File.WriteAllText(Path.Combine(bin, "port.dll"), "port");
+
+        string first = GameRoot.Prepare(game, bin);
+        Check(first == Path.Combine(bin, "game_scarlett_master.exe") && File.Exists(first), "Port gets a game root of its own");
+        Check(new FileInfo(Path.Combine(bin, "pack", "a", "big.rpf")).Length == 17 * 1024 * 1024, "Nested game files are placed");
+        Check(File.ReadAllText(Path.Combine(bin, "xinput1_4.dll")) == "vise" && !Directory.Exists(Path.Combine(bin, "mods")), "Mods in the real root do not leak");
+        File.WriteAllText(Path.Combine(bin, "msvcp140.dll"), "changed");
+        Check(File.ReadAllText(Path.Combine(game, "msvcp140.dll")) == "game", "Writing a small file leaves the game alone");
+
+        File.Delete(big);
+        Check(GameRoot.Prepare(game, bin) == first && !File.Exists(Path.Combine(bin, "pack", "a", "big.rpf")), "Files gone from the game are removed");
+        Check(File.ReadAllText(Path.Combine(bin, "msvcp140.dll")) == "game", "Changed copies are refreshed");
+        Check(File.ReadAllText(Path.Combine(bin, "port.dll")) == "port", "The port's own files are kept");
+
+        typeof(Builds).GetMethod("DeleteDirectoryRobust", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new object[] { bin, null });
+        Check(!Directory.Exists(bin) && new FileInfo(title).Length == 17 * 1024 * 1024 && File.Exists(Path.Combine(game, "msvcp140.dll")), "Removing the port keeps the game");
+        Directory.Delete(work, true);
+        Console.WriteLine("Game root tests passed");
     }
 }
