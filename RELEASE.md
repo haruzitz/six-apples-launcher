@@ -1,11 +1,11 @@
-## Six Apples Launcher — KZIOX Real one-click install
+## Six Apples Launcher — CNF mouse fix
 
 **English**
 
-- **One-click install:** KZIOX Real now downloads inside the launcher from GitHub, with progress and file checks. It still starts turned off.
-- **Updates:** My Mods tells you when a newer version is published there.
+- **CNF mouse:** mods no longer replace the port's own mouse and keyboard with a virtual gamepad. The old file is removed automatically.
+- **KZIOX Real:** the tab now shows how to lower the AI strength and recover FPS.
 
 **Português**
 
-- **Instalação com um clique:** o KZIOX Real agora baixa dentro do launcher, direto do GitHub, com progresso e conferência dos arquivos. Ele continua começando desativado.
-- **Atualizações:** a aba Meus Mods avisa quando uma versão mais nova for publicada lá.
+- **Mouse no CNF:** os mods não trocam mais o mouse e o teclado do port por um controle virtual. O arquivo antigo é removido automaticamente.
+- **KZIOX Real:** a aba agora mostra como diminuir a intensidade da IA e recuperar FPS.

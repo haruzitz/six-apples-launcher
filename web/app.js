@@ -703,6 +703,12 @@ function renderKziox(box, s) {
           <button type="button" class="ghost-btn js-kz-folder">${esc(tr('Ports folder', 'Pasta dos ports'))}</button>
         </div></div>
     </div>
+    <div class="panel"><h3>${esc(tr('Running slowly?', 'Está pesado?'))}</h3>
+      <ol class="kziox-steps">
+        <li>${esc(tr('In game, press Shift+K to open the mod settings.', 'No jogo, aperte Shift+K para abrir os ajustes do mod.'))}</li>
+        <li>${esc(tr('More, World detail: choose Game. By the author\'s tests, this saves the most FPS.', 'Em More, World detail, escolha Game. Nos testes do autor, é o que mais devolve FPS.'))}</li>
+        <li>${esc(tr('AI: lower the strength, or turn it off with Shift+P. The author measured about 1 FPS for the AI.', 'Em AI, diminua a intensidade ou desligue com Shift+P. O autor mediu cerca de 1 FPS de custo da IA.'))}</li>
+      </ol></div>
     <div class="panel"><h3>${esc(tr('In-game shortcuts', 'Atalhos no jogo'))}</h3>
       <p><kbd>Shift+K</kbd> ${esc(tr('settings', 'ajustes'))} · <kbd>Shift+O</kbd> ${esc(tr('compare with the original', 'comparar com o original'))} · <kbd>Shift+P</kbd> ${esc(tr('switch the AI', 'trocar a IA'))}</p>
       <p class="muted">${esc(tr('Mod and images by Kziox. Files from the GitHub release published by Xiaohu with the author\'s permission. AMDNR by 3zwr1 and contributors.', 'Mod e imagens de Kziox. Arquivos do GitHub publicados pelo Xiaohu com permissão do autor. AMDNR por 3zwr1 e colaboradores.'))}</p></div>`;

@@ -253,7 +253,7 @@ public static class Essentials {
         if(!File.Exists(dest)||TrueKeys.Hash(dest)!=TrueKeys.Hash(src))
             File.Copy(src,dest,true);
     }
-    static void SyncViseCoreFromDirectory(string srcRoot,string bin,bool needViseVfs,bool isLarpFamily,bool allowViseMenu){
+    static void SyncViseCoreFromDirectory(string srcRoot,string bin,bool needViseVfs,bool hasNativeMouse,bool allowViseMenu){
         foreach(string rel in new[]{"xinput1_4.dll","vise_core.dll","ViceHook.dll","vise-bundle.json"}){
             string s=Path.Combine(srcRoot,rel);
             if(File.Exists(s))CopyIfChanged(s,Path.Combine(bin,rel));
@@ -285,7 +285,7 @@ public static class Essentials {
             string vfsSrc=Path.Combine(srcRoot,"plugins","vise-vfs.asi");
             if(File.Exists(vfsSrc))CopyIfChanged(vfsSrc,Path.Combine(bin,"plugins","vise-vfs.asi"));
         }
-        if(!isLarpFamily){
+        if(!hasNativeMouse){
             string mnkSrc=Path.Combine(srcRoot,"plugins","vise-mnk.asi");
             if(File.Exists(mnkSrc))CopyIfChanged(mnkSrc,Path.Combine(bin,"plugins","vise-mnk.asi"));
         }
@@ -299,7 +299,8 @@ public static class Essentials {
     }
     public static void EnsureViseRuntime(string bin,bool forceNeedViseVfs){
         if(string.IsNullOrEmpty(bin)||!Directory.Exists(bin))return;
-        bool isLarpFamily=Builds.UsesLarpCliProtocol("",Optimizer.FindExecutableInDirectory(bin));
+        // These ports read the mouse themselves; vise-mnk would replace it with a virtual gamepad.
+        bool hasNativeMouse=Builds.UsesLarpCliProtocol("",Optimizer.FindExecutableInDirectory(bin))||File.Exists(Path.Combine(bin,"cnf.exe"));
         string pluginsDir=Path.Combine(bin,"plugins");
         string streamDir=Path.Combine(bin,"mods","stream");
         bool needViseVfs=forceNeedViseVfs||(Directory.Exists(streamDir)&&Directory.GetFiles(streamDir,"*",SearchOption.AllDirectories).Length>0);
@@ -309,7 +310,7 @@ public static class Essentials {
                 allowViseMenu?"":Path.Combine(pluginsDir,"vise-menu.asi"),
                 needViseVfs?"":Path.Combine(pluginsDir,"vise-vfs.asi"),
                 Path.Combine(pluginsDir,".disabled","vise-mnk.asi"),
-                isLarpFamily?Path.Combine(pluginsDir,"vise-mnk.asi"):""
+                hasNativeMouse?Path.Combine(pluginsDir,"vise-mnk.asi"):""
             };
             foreach(string p in stale){
                 if(!string.IsNullOrEmpty(p)&&File.Exists(p))File.Delete(p);
@@ -323,7 +324,7 @@ public static class Essentials {
         if(modRoot!=""&&Updates.CompareTags(modVer,targetPkg.Version)>=0&&
            (string.IsNullOrEmpty(installedVer)||Updates.CompareTags(modVer,installedVer)>=0)){
             RetireLegacyScriptHook(bin);
-            SyncViseCoreFromDirectory(modRoot,bin,needViseVfs,isLarpFamily,allowViseMenu);
+            SyncViseCoreFromDirectory(modRoot,bin,needViseVfs,hasNativeMouse,allowViseMenu);
             SanitizeViseNativeMap(bin);
             SanitizeViseFrameGenOverlay(bin);
             EnsureViseOverlaySafety(bin);
@@ -372,7 +373,7 @@ public static class Essentials {
                         sub.StartsWith("scripts/lib/",StringComparison.OrdinalIgnoreCase)||
                         sub=="plugins/vise-luau.asi"||
                         sub=="plugins/vise-textures.asi"||
-                        (sub=="plugins/vise-mnk.asi"&&!isLarpFamily)))||
+                        (sub=="plugins/vise-mnk.asi"&&!hasNativeMouse)))||
                     (sub=="vise.ini"&&!File.Exists(Path.Combine(bin,"vise.ini")))||
                     (sub.StartsWith("plugins/locales/",StringComparison.OrdinalIgnoreCase)&&!File.Exists(Path.Combine(bin,sub.Replace('/','\\'))))||
                     (needViseVfs&&sub=="plugins/vise-vfs.asi")||
