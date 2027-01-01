@@ -1696,6 +1696,9 @@ namespace HaruLauncher
             {
                 wantViseVfs = true;
             }
+            // KZIOX REAL needs the VISE texture plugin even when its textures are not under mods/stream.
+            foreach (Dictionary<string, object> mod in allMods)
+                if (Json.Str(Json.Opt(mod, "id"), "") == Kziox.ModId && Json.Bool(Json.Opt(mod, "enabled"), false)) wantViseVfs = true;
             if (useVise || wantViseVfs || File.Exists(Path.Combine(binDir, "vise_core.dll")))
             {
                 try { Essentials.EnsureViseRuntime(binDir, wantViseVfs); }

@@ -986,6 +986,7 @@ namespace HaruLauncher
                     if (!string.IsNullOrEmpty(args.Uri))
                     {
                         args.Handled = true;
+                        if (Kziox.IsPage(_targetUrl) && !Kziox.IsSiteUrl(args.Uri)) return; // ad pop-ups
                         _web.CoreWebView2.Navigate(args.Uri);
                     }
                 };
@@ -1009,6 +1010,13 @@ namespace HaruLauncher
                 {
                     args.Cancel = true;
                     SetStatus("Use o botão Download do mod para instalar direto no Six Apples (ou use o botão 'App 6Mods' na aba Meus Mods se quiser instalar o programa oficial).");
+                    return;
+                }
+
+                if (Kziox.IsPage(_targetUrl) && !Kziox.IsPackageName(origName))
+                {
+                    args.Cancel = true;
+                    SetStatus("Arquivo ignorado: não é o pacote do KZIOX REAL.");
                     return;
                 }
 
@@ -1079,7 +1087,9 @@ namespace HaruLauncher
                         {
                             try
                             {
-                                Dictionary<string, object> imp = SixMods.ImportDownloadedArchive(destPath, _sixmodsId, _modTitle, _targetUrl);
+                                Dictionary<string, object> imp = Kziox.IsPage(_targetUrl)
+                                    ? Kziox.Import(destPath, origName)
+                                    : SixMods.ImportDownloadedArchive(destPath, _sixmodsId, _modTitle, _targetUrl);
                                 if (IsDisposed || !IsHandleCreated) return;
                                 try
                                 {
@@ -1091,6 +1101,7 @@ namespace HaruLauncher
                                         {
                                             _progress.Value = 100;
                                             SetStatus(Json.Str(Json.Opt(imp, "message"), "Instalado com sucesso!"));
+                                            if (Json.Bool(Json.Opt(imp, "keepOpen"), false)) { _installing = false; return; }
                                             System.Windows.Forms.Timer closeTimer = new System.Windows.Forms.Timer();
                                             closeTimer.Interval = 1100;
                                             closeTimer.Tick += delegate { closeTimer.Stop(); closeTimer.Dispose(); if (!IsDisposed) Close(); };

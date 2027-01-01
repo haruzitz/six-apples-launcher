@@ -501,6 +501,7 @@ function loadView(view) {
   if (view === 'builds' && (!state.builds.length || Date.now() - state.buildsLoadedAt > 5 * 60 * 1000)) loadBuilds();
   if (view === 'mods') { if (state.mods.length) renderMods(); else checkModNews(); loadLocalMods(); }
   if (view === 'installed-mods') { loadLocalMods(); loadSixModsAppInfo(); if (typeof window.refreshTrainerSummary === 'function') window.refreshTrainerSummary(); }
+  if (view === 'kziox') loadKziox();
   if (view === 'saves') loadSaves();
   if (view === 'achievements') loadAchievements(true);
   if (view === 'trainer' && typeof window.loadTrainer === 'function') window.loadTrainer();
@@ -628,7 +629,104 @@ function renderFrankensteinSpotlight() {
   }
 }
 
+const KZIOX_PAGE = 'https://libertycity.net/files/gta-6/252065-kziox-real-3-4.html';
+const kzioxImg = (id, alt) => `<img src="https://files.libertycity.net/download/gta6_diff/fulls/2026-12/kziox-real-3-4_1798756856_${id}.webp" alt="${esc(alt)}" loading="lazy" referrerpolicy="no-referrer">`;
+const hideBrokenImages = (box) => box.querySelectorAll('img').forEach(i => { i.onerror = () => { (i.closest('figure') || i).hidden = true; }; });
+
+function renderKzioxSpotlight() {
+  const box = document.getElementById('kzioxSpotlight');
+  if (!box) return;
+  box.hidden = false;
+  box.innerHTML = `${kzioxImg(593269, 'KZIOX Real 3.4')}
+    <div><h3 class="official-spotlight-title">KZIOX Real</h3>
+      <p class="official-spotlight-desc">${esc(tr('Realistic light, skin and textures, with its own AI. For AMD and NVIDIA. Optional and off by default.', 'Luz, pele e texturas realistas, com IA própria. Para AMD e NVIDIA. Opcional e desativado por padrão.'))}</p>
+      <button type="button" class="primary-btn">${esc(tr('See how it works', 'Ver como funciona'))}</button></div>`;
+  box.querySelector('button').onclick = () => document.querySelector('.tab[data-view="kziox"]').click();
+  hideBrokenImages(box);
+}
+
+let kzioxTimer = 0;
+async function loadKziox() {
+  const box = document.getElementById('kzioxDesk');
+  clearTimeout(kzioxTimer);
+  let s;
+  try { s = await api('/api/kziox'); } catch (e) { s = {}; }
+  const key = JSON.stringify(s) + isPt();
+  if (box.dataset.key !== key) {
+    box.dataset.key = key;
+    renderKziox(box, s);
+  }
+  // Downloads finish in another window or in the background.
+  if (document.getElementById('view-kziox').classList.contains('active')) kzioxTimer = setTimeout(loadKziox, 4000);
+}
+
+function renderKziox(box, s) {
+  const fig = (id, text) => `<figure>${kzioxImg(id, text)}<figcaption>${esc(text)}</figcaption></figure>`;
+  const amd = s.vendor === 'amd', nvidia = s.vendor === 'nvidia';
+  const yours = `<span class="badge ok">${esc(tr('Your card', 'Sua placa'))}</span>`;
+  const status = !s.installed ? tr('Not installed', 'Não instalado') : s.enabled ? tr('On in every compatible port', 'Ativado nos ports compatíveis') : tr('Installed, off', 'Instalado, desativado');
+  box.innerHTML = `
+    <div class="kziox-hero">${kzioxImg(593269, 'KZIOX Real 3.4')}
+      <div class="kziox-hero-copy"><h2 class="official-spotlight-title">KZIOX Real</h2>
+        <p>${esc(tr('A graphics mod by Kziox that makes GTA VI look closer to real life, with new light, textures and an AI that improves each frame.', 'Mod gráfico do Kziox que deixa o GTA VI mais próximo da vida real, com nova luz, texturas e uma IA que melhora cada quadro.'))}</p>
+        <p><strong>${esc(status)}</strong>${s.version ? ' · ' + esc(s.version) : ''}</p>
+        <div class="card-actions">
+          ${s.installed ? `<button type="button" class="primary-btn js-kz-toggle">${esc(s.enabled ? tr('Turn off', 'Desativar') : tr('Turn on', 'Ativar'))}</button>` : ''}
+          <button type="button" class="${s.installed ? 'outline-btn' : 'primary-btn'} js-kz-install">${esc(s.installed ? tr('Download update', 'Baixar atualização') : tr('Install', 'Instalar'))}</button>
+          <a class="ghost-btn" href="${KZIOX_PAGE}" target="_blank" style="text-decoration:none">${esc(tr('Official page', 'Página oficial'))}</a>
+        </div></div></div>
+    <div class="panel"><h3>${esc(tr('How to install', 'Como instalar'))}</h3>
+      <ol class="kziox-steps">
+        <li>${esc(tr('Click Install. The official page opens here in the launcher.', 'Clique em Instalar. A página oficial abre aqui no launcher.'))}</li>
+        <li>${esc(tr('Download version 3.4 (861 MB), then the newest fix (under 1 MB).', 'Baixe a versão 3.4 (861 MB) e depois a correção mais nova (menos de 1 MB).'))}</li>
+        <li>${esc(tr('Come back and click Turn on. It uses about 1.1 GB in each port.', 'Volte e clique em Ativar. Ele ocupa cerca de 1,1 GB em cada port.'))}</li>
+      </ol></div>
+    <div class="kziox-gallery">
+      ${fig(898625, tr('Skin and light: original on the left, mod on the right', 'Pele e luz: original à esquerda, mod à direita'))}
+      ${fig(310792, tr('Clear sea with visible sand', 'Mar limpo, com a areia visível'))}
+      ${fig(292764, tr('KZIOX Neural: more contrast and depth', 'KZIOX Neural: mais contraste e profundidade'))}
+      ${fig(160046, tr('Shift+P switches the AI while you play', 'Shift+P troca a IA durante o jogo'))}
+    </div>
+    <div class="kziox-cards">
+      <div class="panel"><h3>${esc(tr('Any DirectX 12 card', 'Qualquer placa DirectX 12'))}</h3>
+        <p>${esc(tr('KZIOX Neural is the AI inside the mod. It works on AMD and NVIDIA without DLSS 5. It needs Windows 11 and HDR off.', 'O KZIOX Neural é a IA que já vem no mod. Funciona em AMD e NVIDIA, sem DLSS 5. Precisa do Windows 11 e do HDR desligado.'))}</p></div>
+      <div class="panel"><h3>NVIDIA RTX ${nvidia ? yours : ''}</h3>
+        <p>${esc(tr('For DLSS 5, use a port that offers Neural Rendering. Update the driver to 610.88 or newer, install the DLSS 5 runtime in the port, then press F10 and turn on Neural Rendering. Start at 50%.', 'Para o DLSS 5, use um port que ofereça Neural Rendering. Atualize o driver para 610.88 ou mais novo, instale o runtime do DLSS 5 no port, aperte F10 e ligue o Neural Rendering. Comece em 50%.'))}</p></div>
+      <div class="panel"><h3>AMD Radeon ${amd ? yours : ''}</h3>
+        <p>${esc(tr('AMDNR is a free community project that runs DLSS 5-style neural rendering on RX 6000, 7000 and 9000. Open it, add the .exe of your port and click Install. In game: Insert opens the menu, Home turns it on or off.', 'O AMDNR é um projeto gratuito da comunidade que roda renderização neural no estilo do DLSS 5 em RX 6000, 7000 e 9000. Abra, adicione o .exe do seu port e clique em Install. No jogo: Insert abre o menu, Home liga ou desliga.'))}</p>
+        <p class="muted">${esc(tr('Experimental: not tested yet with GTA VI ports. AMDNR does not include NVIDIA files. Offline play only.', 'Experimental: ainda não testado com os ports do GTA VI. O AMDNR não inclui arquivos da NVIDIA. Use só offline.'))}</p>
+        ${s.amdnrError ? `<p role="alert">${esc(s.amdnrError)}</p>` : ''}
+        <div class="card-actions">
+          <button type="button" class="${amd ? 'primary-btn' : 'outline-btn'} js-kz-amdnr" ${s.amdnrBusy ? 'disabled' : ''}>${esc(s.amdnrBusy ? tr('Downloading AMDNR…', 'Baixando o AMDNR…') : s.amdnrInstalled ? tr('Open AMDNR', 'Abrir AMDNR') : tr('Download and open AMDNR (194 MB)', 'Baixar e abrir o AMDNR (194 MB)'))}</button>
+          <button type="button" class="ghost-btn js-kz-folder">${esc(tr('Ports folder', 'Pasta dos ports'))}</button>
+        </div></div>
+    </div>
+    <div class="panel"><h3>${esc(tr('In-game shortcuts', 'Atalhos no jogo'))}</h3>
+      <p><kbd>Shift+K</kbd> ${esc(tr('settings', 'ajustes'))} · <kbd>Shift+O</kbd> ${esc(tr('compare with the original', 'comparar com o original'))} · <kbd>Shift+P</kbd> ${esc(tr('switch the AI', 'trocar a IA'))}</p>
+      <p class="muted">${esc(tr('Mod and images by Kziox, shown from LibertyCity. AMDNR by 3zwr1 and contributors.', 'Mod e imagens de Kziox, exibidos a partir do LibertyCity. AMDNR por 3zwr1 e colaboradores.'))}</p></div>`;
+  hideBrokenImages(box);
+  const act = (sel, fn) => {
+    const b = box.querySelector(sel);
+    if (b) b.onclick = async () => {
+      b.disabled = true;
+      try {
+        const r = await fn();
+        if (!r.ok) toast(r.error || tr('Something went wrong.', 'Algo deu errado.'), 'err');
+        else if (r.message) toast(r.message, 'ok');
+      } catch (e) { toast(tr('Something went wrong.', 'Algo deu errado.'), 'err'); }
+      b.disabled = false;
+      loadKziox();
+    };
+  };
+  const post = (path, body) => api(path, { method: 'POST', body: body || {} });
+  act('.js-kz-toggle', () => post('/api/local-mods/toggle', { id: s.id, enabled: !s.enabled }));
+  act('.js-kz-install', () => post('/api/kziox/install'));
+  act('.js-kz-amdnr', () => post('/api/kziox/amdnr'));
+  act('.js-kz-folder', () => post('/api/kziox/ports-folder'));
+}
+
 function renderCnfSpotlight() {
+  renderKzioxSpotlight();
   const box = document.getElementById('cnfSpotlight');
   if (!box) return;
   const installed = (state.installedBuilds || []).find(b => b.id === 'cnf' && b.exeExists);

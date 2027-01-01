@@ -248,6 +248,14 @@ namespace HaruLauncher
                                           Json.Str(Json.Opt(ctx.Body, "repoUrl"), ""),
                                           Json.Str(Json.Opt(ctx.Body, "version"), ""),
                                           Json.Str(Json.Opt(ctx.Body, "archiveSha256"), ""));
+                case "GET /api/kziox":
+                    return Kziox.State();
+                case "POST /api/kziox/install":
+                    return Kziox.OpenPage();
+                case "POST /api/kziox/amdnr":
+                    return Kziox.OpenAmdnr();
+                case "POST /api/kziox/ports-folder":
+                    return Kziox.OpenPortsFolder();
                 case "POST /api/builds/cnf-install":
                     return Cnf.Install(Json.Str(Json.Opt(ctx.Body, "path"), ""), Json.Bool(Json.Opt(ctx.Body, "allowUnknown"), false));
                 case "POST /api/builds/release":
