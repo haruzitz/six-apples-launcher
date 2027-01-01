@@ -1,11 +1,11 @@
-## Six Apples Launcher — CNF mouse fix
+## Six Apples Launcher — CNF input fix
 
 **English**
 
-- **CNF mouse:** mods no longer replace the port's own mouse and keyboard with a virtual gamepad. The old file is removed automatically.
-- **KZIOX Real:** the tab now shows how to lower the AI strength and recover FPS.
+- **CNF mouse and keyboard:** the port gets VISE's virtual pad again, which carries the keyboard, and it now starts with mouse look on, so the mouse turns the camera. No key press needed.
+- **KZIOX Real:** the tab shows how to lower the AI strength and recover FPS.
 
 **Português**
 
-- **Mouse no CNF:** os mods não trocam mais o mouse e o teclado do port por um controle virtual. O arquivo antigo é removido automaticamente.
-- **KZIOX Real:** a aba agora mostra como diminuir a intensidade da IA e recuperar FPS.
+- **Mouse e teclado no CNF:** o port volta a receber o controle virtual do VISE, que leva o teclado, e agora começa com o mouse look ligado, então o mouse gira a câmera. Não precisa apertar tecla.
+- **KZIOX Real:** a aba mostra como diminuir a intensidade da IA e recuperar FPS.

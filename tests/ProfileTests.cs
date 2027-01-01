@@ -2020,7 +2020,7 @@ class ProfileTests
             Check(File.Exists(Path.Combine(bin, "plugins", "kz-neural.asi")) && File.Exists(Path.Combine(bin, "plugins", "kz-neural.kzn")) &&
                 File.Exists(Path.Combine(bin, "scripts", "lib", "kz_app.luau")) && File.Exists(Path.Combine(bin, "scripts", "kz_real", "app.png")), "real KZIOX files reach the port");
             Console.WriteLine("vfs=" + File.Exists(Path.Combine(bin, "plugins", "vise-vfs.asi")) + " bundle=" + File.Exists(Path.Combine(bin, "vise-bundle.json")));
-            Check(!File.Exists(Path.Combine(bin, "plugins", "vise-mnk.asi")), "CNF keeps its own mouse input");
+            Check(File.Exists(Path.Combine(bin, "plugins", "vise-mnk.asi")) && File.Exists(Path.Combine(bin, "plugins", "vise-mnk.ini")), "CNF keeps the virtual pad that carries its input");
             LocalMods.Toggle("lc-kziox-real", false);
         }
         if (Environment.GetEnvironmentVariable("KZIOX_TEST_DOWNLOAD") == "1")

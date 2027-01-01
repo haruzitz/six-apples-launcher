@@ -299,8 +299,8 @@ public static class Essentials {
     }
     public static void EnsureViseRuntime(string bin,bool forceNeedViseVfs){
         if(string.IsNullOrEmpty(bin)||!Directory.Exists(bin))return;
-        // These ports read the mouse themselves; vise-mnk would replace it with a virtual gamepad.
-        bool hasNativeMouse=Builds.UsesLarpCliProtocol("",Optimizer.FindExecutableInDirectory(bin))||File.Exists(Path.Combine(bin,"cnf.exe"));
+        // Only the LARP-family ports read mouse and keyboard natively; the others (CNF included) get vise-mnk: VISE blocks the runner's polled keyboard, so the virtual pad is the keyboard.
+        bool hasNativeMouse=Builds.UsesLarpCliProtocol("",Optimizer.FindExecutableInDirectory(bin));
         string pluginsDir=Path.Combine(bin,"plugins");
         string streamDir=Path.Combine(bin,"mods","stream");
         bool needViseVfs=forceNeedViseVfs||(Directory.Exists(streamDir)&&Directory.GetFiles(streamDir,"*",SearchOption.AllDirectories).Length>0);
@@ -317,6 +317,8 @@ public static class Essentials {
             }
         }catch{}
         Package targetPkg=EffectiveViseRunner();
+        EnsureViseMnkPlugin(bin,targetPkg,hasNativeMouse);
+        EnsureViseMnkMouseLook(bin);
         string bundleJson=Path.Combine(bin,"vise-bundle.json");
         string installedVer=ReadViseBundleVersion(bundleJson);
         string modVer;
@@ -477,6 +479,42 @@ public static class Essentials {
             Log.Write("essentials.vise","SanitizeViseNativeMap failed: "+ex.Message);
             return false;
         }
+    }
+    static void EnsureViseMnkPlugin(string bin,Package pkg,bool hasNativeMouse){
+        try{
+            if(string.IsNullOrEmpty(bin)||!Directory.Exists(bin)||hasNativeMouse)return;
+            string pDir=VisePluginDir(bin);
+            string asi=Path.Combine(pDir,"vise-mnk.asi");
+            if(File.Exists(asi))return;
+            string ver=ReadViseBundleVersion(Path.Combine(bin,"vise-bundle.json"));
+            if(ver==""&&pkg!=null)ver=pkg.Version;
+            if(ver=="")return;
+            string zipPath=Path.Combine(Paths.Cache,"VISE-Runner-Bundle-"+ver+"-windows-x64.zip");
+            if(!File.Exists(zipPath)){
+                if(pkg==null)return;
+                zipPath=pkg.Download();
+                ver=pkg.Version;
+            }
+            if(!File.Exists(zipPath))return;
+            string prefix="VISE-Runner-Bundle-"+ver+"-windows-x64/";
+            using(var zip=ZipFile.OpenRead(zipPath)){
+                var entry=zip.GetEntry(prefix+"plugins/vise-mnk.asi");
+                if(entry==null)return;
+                Paths.Ensure(pDir);
+                using(var s=entry.Open())using(var fs=File.Create(asi))s.CopyTo(fs);
+            }
+        }catch{}
+    }
+    static void EnsureViseMnkMouseLook(string bin){
+        try{
+            if(string.IsNullOrEmpty(bin)||!Directory.Exists(bin))return;
+            if(!File.Exists(Path.Combine(bin,"cnf.exe")))return;
+            string pDir=VisePluginDir(bin);
+            if(!File.Exists(Path.Combine(pDir,"vise-mnk.asi")))return;
+            string iniPath=Path.Combine(pDir,"vise-mnk.ini");
+            if(File.Exists(iniPath))return;
+            File.WriteAllText(iniPath,"[vise-mnk]\r\nenabled = 1\r\nmouse_look_on_start = 1\r\n",new UTF8Encoding(false));
+        }catch{}
     }
     static void EnsureViseOverlaySafety(string bin){
         try{
