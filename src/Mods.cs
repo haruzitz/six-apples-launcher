@@ -813,7 +813,9 @@ namespace HaruLauncher
 
             if (!string.IsNullOrEmpty(ghRepo))
             {
-                Dictionary<string, object> ghRel = LatestRelease(ghRepo, forceRefresh);
+                // Our own port ships early-access builds as pre-releases: offer the newest one, stable or not.
+                bool earlyAccess = string.Equals(ghRepo, "luiksksk/frankenstein", StringComparison.OrdinalIgnoreCase);
+                Dictionary<string, object> ghRel = earlyAccess ? null : LatestRelease(ghRepo, forceRefresh);
                 if (ghRel != null)
                 {
                     string lTag = Json.Str(Json.Opt(ghRel, "tag_name"), "");
@@ -837,7 +839,7 @@ namespace HaruLauncher
                         if (IsSkippedBuildTag(tag)) continue;
                         List<Dictionary<string, object>> assets = Json.List(Json.Opt(cand, "assets"));
                         if (!HasInstallableBuildAsset(assets)) continue;
-                        if (!Json.Bool(Json.Opt(cand, "prerelease"), false))
+                        if (earlyAccess || !Json.Bool(Json.Opt(cand, "prerelease"), false))
                         {
                             cand["resolvedRepo"] = ghRepo;
                             cand["resolvedHost"] = "github.com";

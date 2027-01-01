@@ -567,12 +567,12 @@ function renderFrankensteinSpotlight() {
     repo: 'luiksksk/frankenstein',
     repoUrl: 'https://github.com/luiksksk/frankenstein',
     releasesUrl: 'https://github.com/luiksksk/frankenstein/releases',
-    version: 'v0.2.2'
+    version: 'v0.2.9'
   };
   const installed = findInstalledFrankenstein();
   const isExeReady = !!(installed && installed.exeExists);
   const isActive = !!(isExeReady && state.selectedBuild === installed.id);
-  const ver = (installed && installed.version) || catalogEntry.version || 'v0.2.2';
+  const ver = (installed && installed.version) || catalogEntry.version || 'v0.2.9';
 
   const html = `
     <div class="official-spotlight-row">

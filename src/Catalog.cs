@@ -400,7 +400,7 @@ namespace HaruLauncher
                 { "repo", "luiksksk/frankenstein" },
                 { "repoUrl", "https://github.com/luiksksk/frankenstein" },
                 { "releasesUrl", "https://github.com/luiksksk/frankenstein/releases" },
-                { "version", "v0.2.2" },
+                { "version", "v0.2.9" },
                 { "summary", "Port oficial em destaque do Six Apples Launcher (base Suspect Native 3.0.1 / GPL-3.0). Corrige superfícies pretas em AMD, reduz uso de VRAM, baixa DLSS/FSR/XeSS automaticamente e abre menu in-game em F1." },
                 { "pros", new List<string>
                     {
