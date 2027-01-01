@@ -170,6 +170,7 @@ namespace HaruLauncher
                 }
                 WatchDir(Paths.Ensure(Path.Combine(Paths.Saves, "shared")), true);
                 WatchDir(Paths.Ensure(Paths.Mods), true);
+                if (Cnf.IsInstalled()) WatchDir(Cnf.GameSaveRoot, true);
 
                 string gameDir = Builds.GameFolder();
                 if (!string.IsNullOrEmpty(gameDir) && Directory.Exists(gameDir))
@@ -318,7 +319,9 @@ namespace HaruLauncher
                     {
                         savesMerged += HarvestSavesToVault(dataRoot, shared79);
                     }
+                    savesMerged += Cnf.ImportSaves(shared79);
                     Saves.EnsureConnectedStorageBlobs(Path.Combine(shared79, "saves"));
+                    savesMerged += Cnf.ExportSaves(shared79);
 
                     // 3. Distribute Canonical Vault saves out to all non-running installed ports
                     bool gameRunning = Builds.GamePid != 0 || AnyRunnerProcessOpen();
@@ -459,7 +462,7 @@ namespace HaruLauncher
 
         internal static bool AnyRunnerProcessOpen()
         {
-            foreach (string name in new[] { "clancy", "larp", "frankenstein", "suspect-native", "vodka", "vodka-custom", "kovak", "tequila", "whiskey-hybrid", "whiskey-hybrid-compat", "minixs", "victory", "victory-amd", "sherex", "donnie", "kelvaroq", "kelvaroq-cli", "kelvaroq-engine" })
+            foreach (string name in new[] { "cnf", "clancy", "larp", "frankenstein", "suspect-native", "vodka", "vodka-custom", "kovak", "tequila", "whiskey-hybrid", "whiskey-hybrid-compat", "minixs", "victory", "victory-amd", "sherex", "donnie", "kelvaroq", "kelvaroq-cli", "kelvaroq-engine" })
             {
                 try
                 {
@@ -651,7 +654,7 @@ namespace HaruLauncher
             return max;
         }
 
-        private static void CopySlotContainerShared(string srcSlot, string dstSlot)
+        internal static void CopySlotContainerShared(string srcSlot, string dstSlot)
         {
             string stageRoot = Paths.Ensure(Path.Combine(Paths.Cache, "s"));
             string stage = Path.Combine(stageRoot, Guid.NewGuid().ToString("N").Substring(0, 8));

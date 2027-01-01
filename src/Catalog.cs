@@ -149,9 +149,11 @@ namespace HaruLauncher
                     string.Equals(brepo, "luiksksk/frankenstein", StringComparison.OrdinalIgnoreCase) ||
                     burl.IndexOf("luiksksk/frankenstein", StringComparison.OrdinalIgnoreCase) >= 0)
                     return true;
+                if (bid == Cnf.BuildId) return true;
                 return bid == "clancy" && Json.Str(Json.Opt(build, "source"), "") == "haru";
             });
             builds.Insert(0, HaruFeaturedBuild());
+            builds.Insert(0, CnfFeaturedBuild());
             builds.Insert(0, FrankensteinFeaturedBuild());
             return builds;
         }
@@ -362,6 +364,18 @@ namespace HaruLauncher
                 Log.Write("catalog.activity", ex.Message);
                 return null;
             }
+        }
+
+        public static Dictionary<string, object> CnfFeaturedBuild()
+        {
+            return new Dictionary<string, object>
+            {
+                { "id", Cnf.BuildId }, { "name", "CNF" }, { "author", "cnf" }, { "source", "haru" },
+                { "status", "Playable" }, { "verified", false }, { "os", "windows" },
+                { "vendor", new List<string> { "nvidia", "amd" } },
+                { "repo", "" }, { "repoUrl", "" }, { "releasesUrl", "" }, { "version", Cnf.PackageVersion },
+                { "summary", "Port D3D12 com DLSS/FSR, geração de quadros e menu próprio em F11. Baixe o pacote do autor e selecione o arquivo para instalar." }
+            };
         }
 
         public static Dictionary<string, object> FrankensteinFeaturedBuild()

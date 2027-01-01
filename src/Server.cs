@@ -248,6 +248,8 @@ namespace HaruLauncher
                                           Json.Str(Json.Opt(ctx.Body, "repoUrl"), ""),
                                           Json.Str(Json.Opt(ctx.Body, "version"), ""),
                                           Json.Str(Json.Opt(ctx.Body, "archiveSha256"), ""));
+                case "POST /api/builds/cnf-install":
+                    return Cnf.Install(Json.Str(Json.Opt(ctx.Body, "path"), ""), Json.Bool(Json.Opt(ctx.Body, "allowUnknown"), false));
                 case "POST /api/builds/release":
                     return Builds.DownloadRelease(Json.Str(Json.Opt(ctx.Body, "id"), ""), Json.Bool(Json.Opt(ctx.Body, "install"), false));
                 case "GET /api/benchmark": return Benchmark.Status();

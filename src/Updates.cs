@@ -432,7 +432,7 @@ namespace HaruLauncher
         /// <summary>Extrai a release por cima da build, guardando os arquivos trocados.</summary>
         internal static readonly object FilesLock = new object();
 
-        private static string Install(string buildId, string zipPath, string tag, string assetName)
+        internal static string Install(string buildId, string zipPath, string tag, string assetName)
         {
             lock (FilesLock) return InstallWithBackup(buildId, zipPath, tag, assetName);
         }

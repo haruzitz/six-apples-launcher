@@ -312,6 +312,7 @@ window.addEventListener('language-ready', () => {
   renderTopLivePill();
   renderHeroShowcase();
   renderFrankensteinSpotlight();
+  renderCnfSpotlight();
   if (Array.isArray(state.mods)) {
     state.mods.forEach(m => {
       if (m && m.source === 'sixmods' && m.siteUrl) m.siteUrl = localizeSixModsUrl(m.siteUrl);
@@ -545,6 +546,7 @@ async function loadHome() {
     renderHeroNote();
     renderHeroShowcase();
     renderFrankensteinSpotlight();
+    renderCnfSpotlight();
     if (window.refreshHomeQuickCards) window.refreshHomeQuickCards();
     renderUpdates();
     loadUpdates();
@@ -616,6 +618,7 @@ function renderFrankensteinSpotlight() {
         renderHeroShowcase();
         renderHeroNote();
         renderFrankensteinSpotlight();
+        renderCnfSpotlight();
         launchBuild(installed.id, false);
       }
     });
@@ -623,6 +626,55 @@ function renderFrankensteinSpotlight() {
       document.querySelector('.tab[data-view="graphics"]')?.click();
     });
   }
+}
+
+function renderCnfSpotlight() {
+  const box = document.getElementById('cnfSpotlight');
+  if (!box) return;
+  const installed = (state.installedBuilds || []).find(b => b.id === 'cnf' && b.exeExists);
+  box.hidden = false;
+  box.innerHTML = `
+    <div class="official-spotlight-row">
+      <div class="official-spotlight-copy">
+        <div class="official-spotlight-badges">
+          <span class="official-badge-ready">${esc(tr('NEW PORT', 'NOVO PORT'))}</span>
+          <span class="badge ok">${esc((installed && installed.version) || 'ee424ca0e9')}</span>
+        </div>
+        <h3 class="official-spotlight-title">CNF</h3>
+        <p class="official-spotlight-desc">${esc(tr(
+          'Download the author\'s package, then select the .7z file. Six Apples installs it outside the game folder and links your saves and mods. Picture settings stay in the port\'s own menu (F11).',
+          'Baixe o pacote do autor e selecione o arquivo .7z. O Six Apples instala fora da pasta do jogo e vincula seus saves e mods. Os ajustes de imagem ficam no menu do próprio port (F11).'))}</p>
+      </div>
+      <div class="official-spotlight-actions">
+        ${installed ? `<button type="button" class="primary-btn js-cnf-play">▶ ${esc(tr('Play CNF', 'Jogar CNF'))}</button>` : ''}
+        <a class="${installed ? 'ghost-btn small' : 'primary-btn'}" href="https://gofile.io/d/3Qdq4kzG" target="_blank" style="text-decoration:none">${esc(tr('1. Download (226 MB)', '1. Baixar (226 MB)'))}</a>
+        <button type="button" class="outline-btn ${installed ? 'small' : ''} js-cnf-install">${esc(installed ? tr('Update from file', 'Atualizar por arquivo') : tr('2. Select file and install', '2. Selecionar arquivo e instalar'))}</button>
+      </div>
+    </div>`;
+  box.querySelector('.js-cnf-install').onclick = () => installCnf();
+  const play = box.querySelector('.js-cnf-play');
+  if (play) play.onclick = () => { state.selectedBuild = 'cnf'; renderHeroShowcase(); launchBuild('cnf', false); };
+}
+
+async function installCnf(path = '', allowUnknown = false) {
+  if (state.cnfInstalling) return;
+  state.cnfInstalling = true;
+  toast(tr('Select the CNF package. Installing takes about a minute.', 'Selecione o pacote do CNF. A instalação leva cerca de um minuto.'), 'ok');
+  try {
+    const res = await api('/api/builds/cnf-install', { method: 'POST', body: { path, allowUnknown } });
+    if (res.needsConfirm) {
+      confirmDialog(tr('Unrecognized package', 'Pacote não reconhecido'),
+        tr('This file differs from the version Six Apples checked. Install only if it came from the author. SHA-256: ', 'Este arquivo é diferente da versão conferida pelo Six Apples. Instale só se veio do autor. SHA-256: ') + res.sha256,
+        () => installCnf(res.path, true));
+    } else if (res.ok) {
+      state.selectedBuild = 'cnf';
+      toast(tr('CNF installed and linked.', 'CNF instalado e vinculado.'), 'ok');
+      await loadHome();
+      await loadBuilds();
+    } else if (!res.canceled) toast(res.error || tr('Could not install CNF.', 'Não foi possível instalar o CNF.'), 'err');
+  } catch (e) {
+    toast(tr('Could not install CNF.', 'Não foi possível instalar o CNF.'), 'err');
+  } finally { state.cnfInstalling = false; }
 }
 
 function splitPortDisplayTitle(rawName) {
@@ -1119,6 +1171,7 @@ async function loadBuilds(force) {
     state.buildsLoadedAt = Date.now();
     renderBuilds();
     renderFrankensteinSpotlight();
+    renderCnfSpotlight();
     if (!document.querySelector("#homeBuilds details[open]")) renderHomeBuilds(state.installedBuilds);
     renderHeroShowcase();
     loadBenchmark();
@@ -1312,7 +1365,7 @@ function renderBuilds() {
 
 function canInstallAndPlay(build) {
   if (!build) return false;
-  if (build.id === 'frankenstein' || build.id === 'clancy') return true;
+  if (build.id === 'frankenstein' || build.id === 'clancy' || build.id === 'cnf') return true;
   const repo = String(build.repo || '').trim();
   const url = String(build.repoUrl || '').trim().replace(/\/$/, '');
   const rel = String(build.releasesUrl || '').trim().replace(/\/$/, '');
@@ -1328,6 +1381,7 @@ async function downloadBuildRelease(build) {
 }
 
 async function installFeaturedBuild(build, autoPlay = false) {
+  if (build.id === 'cnf') return installCnf();
   if (state.pendingBuild) { toast('Aguarde a instalação em andamento.', 'warn'); return; }
   state.pendingBuild = { id: build.id };
   try {

@@ -1730,6 +1730,7 @@ class ProfileTests
         ResolutionAndVodkaRuntimeTests();
         // Frankenstein official port integration tests
         FrankensteinIntegrationTests();
+        CnfTests();
         // Concurrency timeout & late-worker ObjectDisposedException regression tests
         ConcurrencyCrashSafetyTests();
         Console.WriteLine("Six Apples Trainer integration + Frankenstein flagship + hardware cache + vodka redirect + VISE/mod + resolution/runtime + concurrency safety passed");
@@ -1969,6 +1970,65 @@ class ProfileTests
               "PipelineLine captures D3D12 0x887E0003 error message: " + capturedErr);
 
         Console.WriteLine("Resolution (LARP_RESOLUTION) & VODKA runtime regression tests passed");
+    }
+
+    static byte[] Manifest(bool cnf, params string[] parts)
+    {
+        var ms = new MemoryStream();
+        for (int i = 0; i < parts.Length; i++)
+        {
+            if (cnf && i == 2) ms.Write(BitConverter.GetBytes(parts.Length - 2), 0, 4);
+            var b = System.Text.Encoding.UTF8.GetBytes(parts[i]);
+            ms.Write(BitConverter.GetBytes(b.Length), 0, 4); ms.Write(b, 0, b.Length);
+        }
+        return ms.ToArray();
+    }
+
+    static void CnfTests()
+    {
+        var flags = BindingFlags.Static | BindingFlags.NonPublic;
+        Func<string, object[], object> call = (n, a) => typeof(Cnf).GetMethod(n, flags).Invoke(null, a);
+        string pkg = Environment.GetEnvironmentVariable("CNF_TEST_PACKAGE");
+        string exe = Path.Combine(Paths.Builds, "cnf", "bin", "cnf.exe");
+        if (!string.IsNullOrEmpty(pkg))
+        {
+            var r = Cnf.Install(pkg, false);
+            Check(Json.Bool(Json.Opt(r, "ok"), false), "real CNF package installs: " + Json.Str(Json.Opt(r, "error"), ""));
+        }
+        else Touch(exe);
+        Check(File.Exists(exe) && Builds.PreparePortDependencies("cnf", Path.Combine(Paths.Builds, "cnf"), exe) == "", "CNF keeps its runtimes");
+        string root = (string)typeof(Cnf).GetProperty("GameSaveRoot", flags).GetValue(null, null);
+        Check(root.StartsWith(Paths.Root), "CNF tests are isolated");
+        if (Directory.Exists(root)) Directory.Delete(root, true); // the install already exported the shared vault
+        string vault = Path.Combine(Paths.Root, "cnf-vault"), scid = "00000000-0000-0000-0000-00007952987a";
+        string vs = Path.Combine(vault, "saves", "0009000000000001", scid, "SARC0000~f3a9b4e1a0576c96");
+        string cs = Path.Combine(root, "000900002C4E0001", "scid-" + scid, "f3a9b4e1a0576c96");
+        string[] parts = { "SARC0000", "SARC0000", "Save Game Data", "Save Game Header" };
+        var old = DateTime.UtcNow.AddHours(-2);
+        Action<string, bool, string, DateTime> put = (dir, cnf, data, time) =>
+        {
+            Directory.CreateDirectory(dir);
+            File.WriteAllBytes(Path.Combine(dir, "manifest"), Manifest(cnf, parts));
+            File.WriteAllText(Path.Combine(dir, "0"), data); File.WriteAllText(Path.Combine(dir, "1"), "header");
+            foreach (var f in Directory.GetFiles(dir)) File.SetLastWriteTimeUtc(f, time);
+        };
+        put(Path.Combine(vs, "v12"), false, "vault", old);
+        Check((int)call("ExportSaves", new object[] { vault }) == 1, "CNF export");
+        Check(Convert.ToBase64String(File.ReadAllBytes(Path.Combine(cs, "v1", "manifest"))) == Convert.ToBase64String(Manifest(true, parts)) &&
+              File.ReadAllText(Path.Combine(cs, "v1", "0")) == "vault", "CNF slot name and manifest");
+        Check((int)call("ExportSaves", new object[] { vault }) == 0 && (int)call("ImportSaves", new object[] { vault }) == 0, "CNF sync is stable");
+        put(Path.Combine(cs, "v2"), true, "played", old.AddHours(1));
+        Check((int)call("ImportSaves", new object[] { vault }) == 1, "CNF import");
+        Check(File.ReadAllText(Path.Combine(vs, "v13", "0")) == "played" &&
+              Convert.ToBase64String(File.ReadAllBytes(Path.Combine(vs, "v13", "manifest"))) == Convert.ToBase64String(Manifest(false, parts)) &&
+              BitConverter.ToInt32(File.ReadAllBytes(Path.Combine(vs, "v13", "blobs")), 0) == 2, "CNF import converts manifest");
+        Check((int)call("ExportSaves", new object[] { vault }) == 0, "CNF round trip is stable");
+        File.WriteAllText(Path.Combine(cs, "v2", "manifest"), "broken");
+        Check((int)call("ImportSaves", new object[] { vault }) == 0 && File.ReadAllText(Path.Combine(vs, "v13", "0")) == "played", "damaged CNF save never reaches the vault");
+        call("ClearSaves", new object[0]);
+        Check(!Directory.Exists(root) && Directory.GetDirectories(Paths.Backups, "cnf-replaced-*").Length == 1, "CNF clear keeps a backup");
+        Check((int)call("ExportSaves", new object[] { vault }) == 1, "CNF refilled after clear");
+        Console.WriteLine("CNF save conversion tests passed");
     }
 
     static void FrankensteinIntegrationTests()

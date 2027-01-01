@@ -25,6 +25,7 @@ $sources = @(
   "$src\Trainer.cs",
   "$src\Kelvaroq.cs",
   "$src\Builds.cs",
+  "$src\Cnf.cs",
   "$src\Benchmark.cs",
   "$src\Updates.cs",
   "$src\Essentials.cs",

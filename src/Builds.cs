@@ -99,7 +99,7 @@ namespace HaruLauncher
             }
             if (Kelvaroq.IsIsolatedTestRoot() && Environment.GetEnvironmentVariable("HARU_TEST_ALLOW_HOST_GAME") == "1")
                 return;
-            foreach (string name in new[] { "clancy", "clancy-launcher", "larp", "vodka", "vodka-launcher", "frankenstein", "suspect-native", "kovak", "tequila", "MiniXS", "whiskey-hybrid", "whiskey-hybrid-compat", "Kelvaroq", "kelvaroq", "kelvaroq-cli", "kelvaroq-engine", "kelvaroq-watch", "victory-amd", "victory", "victory-bogdy", "darner", "mothercore", "leila", "miranda", "luna", "mandy", "oceandrive", "jaxe", "vesper", "shadder", "bandaid", "dagorhir", "vividia", "kaixabank", VodkaId })
+            foreach (string name in new[] { "cnf", "clancy", "clancy-launcher", "larp", "vodka", "vodka-launcher", "frankenstein", "suspect-native", "kovak", "tequila", "MiniXS", "whiskey-hybrid", "whiskey-hybrid-compat", "Kelvaroq", "kelvaroq", "kelvaroq-cli", "kelvaroq-engine", "kelvaroq-watch", "victory-amd", "victory", "victory-bogdy", "darner", "mothercore", "leila", "miranda", "luna", "mandy", "oceandrive", "jaxe", "vesper", "shadder", "bandaid", "dagorhir", "vividia", "kaixabank", VodkaId })
                 foreach (var game in Process.GetProcessesByName(name))
                     using (game)
                         if (!game.HasExited) throw new IOException("Feche o jogo antes de continuar (" + game.ProcessName + " · PID " + game.Id + ").");
@@ -674,7 +674,7 @@ namespace HaruLauncher
 
         internal static string DetectRunnerEnvPrefix(string buildId, string exePath)
         {
-            if (IsKelvaroqBuild(buildId, exePath)) return "";
+            if (IsKelvaroqBuild(buildId, exePath) || Cnf.IsBuild(buildId, exePath)) return "";
             if (IsFrankensteinBuild(buildId, exePath)) return "SUSPECT_NATIVE_";
             string exe = ResolveExePath(buildId, exePath);
             if (IsVictoryBogdyBuild(buildId, exePath))
@@ -773,7 +773,7 @@ namespace HaruLauncher
 
         internal static bool UsesLarpCliProtocol(string buildId, string exePath)
         {
-            if (IsKelvaroqBuild(buildId, exePath)) return false;
+            if (IsKelvaroqBuild(buildId, exePath) || Cnf.IsBuild(buildId, exePath)) return false;
             if (IsSuspectNativeBuild(buildId, exePath)) return false;
             if (IsVictoryBogdyBuild(buildId, exePath)) return true;
             if (string.Equals(buildId, "clancy", StringComparison.OrdinalIgnoreCase) ||
@@ -1502,6 +1502,7 @@ namespace HaruLauncher
         public static string PreparePortDependencies(string id, string buildDir, string exePath)
         {
             if (id == "clancy") return PrepareClancyDependencies(buildDir);
+            if (Cnf.IsBuild(id, exePath)) return ""; // ships its own matched runtimes
             if (string.IsNullOrEmpty(exePath) || !File.Exists(exePath)) return "";
 
             string exeDir = Path.GetDirectoryName(exePath);
@@ -3352,6 +3353,10 @@ namespace HaruLauncher
                         : (kovakOrFork && !hasRootMods ? Path.GetDirectoryName(exe) : buildRoot);
                 }
             }
+            else if (Cnf.IsBuild(buildId, exe))
+            {
+                arguments = ("\"" + gameExe + "\" " + arguments).Trim();
+            }
             else if (string.IsNullOrWhiteSpace(arguments))
             {
                 arguments = "\"" + gameExe.Replace("\"", "\\\"") + "\"";
@@ -3385,6 +3390,7 @@ namespace HaruLauncher
                 psi.EnvironmentVariables["VICELAUNCH_MODE"] = online ? "online" : "single";
                 psi.EnvironmentVariables["VICELAUNCH_OPTIMIZED"] = "1";
                 psi.EnvironmentVariables["GTA6_GAME_DIR"] = gameFolder;
+                if (Cnf.IsBuild(buildId, exe)) psi.EnvironmentVariables["CNF_LOG_DIR"] = Path.Combine(buildRoot, "logs");
                 if (online) psi.EnvironmentVariables["VICELAUNCH_ONLINE"] = "1";
                 if (isKelvaroqEngine)
                 {

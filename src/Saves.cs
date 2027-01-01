@@ -664,6 +664,7 @@ namespace HaruLauncher
 
         private static void ClearSaveSlotsAcrossAllPorts()
         {
+            Cnf.ClearSaves();
             List<string> roots = AllManagedDataRoots();
             foreach (string r in roots)
             {
@@ -793,6 +794,7 @@ namespace HaruLauncher
                 }
 
                 if (extracted == 0) throw new IOException("O arquivo ZIP não contém dados de save compatíveis.");
+                Cnf.ClearSaves();
 
                 string stageSaves = Path.Combine(stage, "saves");
                 EnsureConnectedStorageBlobs(stageSaves);

@@ -1310,7 +1310,7 @@ namespace HaruLauncher
                 foreach (Process p in Process.GetProcesses())
                 {
                     string n = (p.ProcessName ?? "").ToLowerInvariant();
-                    if (n.StartsWith("vodka") || n.StartsWith("larp") || n.StartsWith("frankenstein") || n.StartsWith("suspect") || n.StartsWith("game_scarlett"))
+                    if (n.StartsWith("vodka") || n.StartsWith("larp") || n == "cnf" || n.StartsWith("frankenstein") || n.StartsWith("suspect") || n.StartsWith("game_scarlett"))
                         return true;
                 }
             }
