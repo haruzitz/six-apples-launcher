@@ -252,6 +252,8 @@ namespace HaruLauncher
                     return Kziox.State();
                 case "POST /api/kziox/install":
                     return Kziox.OpenPage();
+                case "POST /api/kziox/file":
+                    return Kziox.InstallFromFile();
                 case "POST /api/kziox/amdnr":
                     return Kziox.OpenAmdnr();
                 case "POST /api/kziox/ports-folder":

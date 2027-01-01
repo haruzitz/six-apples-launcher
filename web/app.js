@@ -673,12 +673,14 @@ function renderKziox(box, s) {
         <div class="card-actions">
           ${s.installed ? `<button type="button" class="primary-btn js-kz-toggle">${esc(s.enabled ? tr('Turn off', 'Desativar') : tr('Turn on', 'Ativar'))}</button>` : ''}
           <button type="button" class="${s.installed ? 'outline-btn' : 'primary-btn'} js-kz-install">${esc(s.installed ? tr('Download update', 'Baixar atualização') : tr('Install', 'Instalar'))}</button>
+          <button type="button" class="outline-btn js-kz-file">${esc(tr('Install downloaded file', 'Instalar arquivo baixado'))}</button>
           <a class="ghost-btn" href="${KZIOX_PAGE}" target="_blank" style="text-decoration:none">${esc(tr('Official page', 'Página oficial'))}</a>
         </div></div></div>
     <div class="panel"><h3>${esc(tr('How to install', 'Como instalar'))}</h3>
       <ol class="kziox-steps">
         <li>${esc(tr('Click Install. The official page opens here in the launcher.', 'Clique em Instalar. A página oficial abre aqui no launcher.'))}</li>
-        <li>${esc(tr('Download version 3.4 (861 MB), then the newest fix (under 1 MB).', 'Baixe a versão 3.4 (861 MB) e depois a correção mais nova (menos de 1 MB).'))}</li>
+        <li>${esc(tr('Choose version 3.4 (861 MB) and click Download. The site counts 30 seconds, then you click Download again. Do the same for the newest fix (under 1 MB).', 'Escolha a versão 3.4 (861 MB) e clique em Download. O site conta 30 segundos e você clica em Download de novo. Repita com a correção mais nova (menos de 1 MB).'))}</li>
+        <li>${esc(tr('If it does not start, download from the official page in your browser and use Install downloaded file.', 'Se não começar, baixe pela página oficial no seu navegador e use Instalar arquivo baixado.'))}</li>
         <li>${esc(tr('Come back and click Turn on. It uses about 1.1 GB in each port.', 'Volte e clique em Ativar. Ele ocupa cerca de 1,1 GB em cada port.'))}</li>
       </ol></div>
     <div class="kziox-gallery">
@@ -721,6 +723,7 @@ function renderKziox(box, s) {
   const post = (path, body) => api(path, { method: 'POST', body: body || {} });
   act('.js-kz-toggle', () => post('/api/local-mods/toggle', { id: s.id, enabled: !s.enabled }));
   act('.js-kz-install', () => post('/api/kziox/install'));
+  act('.js-kz-file', () => post('/api/kziox/file'));
   act('.js-kz-amdnr', () => post('/api/kziox/amdnr'));
   act('.js-kz-folder', () => post('/api/kziox/ports-folder'));
 }

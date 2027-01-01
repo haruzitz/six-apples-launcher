@@ -1,13 +1,11 @@
-## Six Apples Launcher — KZIOX Real
+## Six Apples Launcher — KZIOX Real install fix
 
 **English**
 
-- **New KZIOX Real tab:** what the mod does, official images and guided install from the author's page. It is optional and stays off until you turn it on.
-- **AMD and NVIDIA:** the mod's own AI targets any DirectX 12 card. The tab explains DLSS 5 on RTX and opens the official AMDNR launcher for Radeon RX 6000, 7000 and 9000.
-- AMDNR with GTA VI ports is experimental and has not been tested yet.
+- **Install downloaded file:** download KZIOX Real in any browser and select the zip in the launcher.
+- **Clearer download window:** it now explains the site's 30 second wait and scrolls to the countdown.
 
 **Português**
 
-- **Nova aba KZIOX Real:** o que o mod faz, imagens oficiais e instalação guiada pela página do autor. É opcional e fica desativado até você ativar.
-- **AMD e NVIDIA:** a IA do próprio mod é para qualquer placa DirectX 12. A aba explica o DLSS 5 nas RTX e abre o launcher oficial do AMDNR para Radeon RX 6000, 7000 e 9000.
-- O AMDNR com os ports do GTA VI é experimental e ainda não foi testado.
+- **Instalar arquivo baixado:** baixe o KZIOX Real em qualquer navegador e selecione o zip no launcher.
+- **Janela de download mais clara:** agora explica a espera de 30 segundos do site e rola até a contagem.

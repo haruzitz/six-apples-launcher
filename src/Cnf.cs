@@ -301,7 +301,7 @@ namespace HaruLauncher
             return res;
         }
 
-        private static string Pick()
+        internal static string Pick(string title = "CNF (cnf-….7z)", string filter = "CNF|cnf*.7z;cnf*.zip")
         {
             string picked = "";
             Exception failure = null;
@@ -313,8 +313,8 @@ namespace HaruLauncher
                     using (OpenFileDialog dialog = new OpenFileDialog())
                     {
                         owner.Show();
-                        dialog.Title = "CNF (cnf-….7z)";
-                        dialog.Filter = "CNF|cnf*.7z;cnf*.zip";
+                        dialog.Title = title;
+                        dialog.Filter = filter;
                         dialog.InitialDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
                         dialog.RestoreDirectory = true;
                         if (dialog.ShowDialog(owner) == DialogResult.OK) picked = dialog.FileName;

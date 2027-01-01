@@ -1731,6 +1731,7 @@ class ProfileTests
         // Frankenstein official port integration tests
         FrankensteinIntegrationTests();
         CnfTests();
+        KzioxTests();
         // Concurrency timeout & late-worker ObjectDisposedException regression tests
         ConcurrencyCrashSafetyTests();
         Console.WriteLine("Six Apples Trainer integration + Frankenstein flagship + hardware cache + vodka redirect + VISE/mod + resolution/runtime + concurrency safety passed");
@@ -1982,6 +1983,29 @@ class ProfileTests
             ms.Write(BitConverter.GetBytes(b.Length), 0, 4); ms.Write(b, 0, b.Length);
         }
         return ms.ToArray();
+    }
+
+    static void KzioxTests()
+    {
+        string src = Path.Combine(Paths.Root, "kz-src"), big = Path.Combine(Paths.Root, "kziox-real-3-4_1.zip"), fix = Path.Combine(Paths.Root, "kziox-real-3-4_2.zip");
+        Touch(Path.Combine(src, "KZIOX REAL", "scripts", "kziox.luau"));
+        Touch(Path.Combine(src, "KZIOX REAL", "plugins", "kziox.txt"));
+        System.IO.Compression.ZipFile.CreateFromDirectory(src, fix);
+        var noise = new byte[101 * 1024 * 1024]; new Random(1).NextBytes(noise);
+        Directory.CreateDirectory(Path.Combine(src, "KZIOX REAL", "mods"));
+        File.WriteAllBytes(Path.Combine(src, "KZIOX REAL", "mods", "tex.bin"), noise);
+        System.IO.Compression.ZipFile.CreateFromDirectory(src, big, System.IO.Compression.CompressionLevel.NoCompression, false);
+        var import = typeof(Kziox).GetMethod("Import", BindingFlags.Static | BindingFlags.NonPublic);
+        Func<string, bool> run = f => Json.Bool(Json.Opt((System.Collections.Generic.Dictionary<string, object>)import.Invoke(null, new object[] { f, Path.GetFileName(f), false }), "ok"), false);
+        string off = Path.Combine(Workspace.ModsLocal, "lc-kziox-real.disabled");
+        Check(!run(fix) && !Directory.Exists(off), "KZIOX fix alone is refused");
+        Check(run(big) && File.Exists(Path.Combine(off, "payload", "mods", "tex.bin")), "KZIOX installs turned off");
+        Check(run(fix) && File.Exists(Path.Combine(off, "payload", "mods", "tex.bin")) && File.Exists(fix), "KZIOX fix keeps the full pack and the user's file");
+        Check(Json.Bool(Json.Opt(LocalMods.Toggle("lc-kziox-real", true), "ok"), false) && File.Exists(Path.Combine(Paths.Builds, "cnf", "bin", "scripts", "kziox.luau")), "KZIOX reaches the ports when turned on");
+        LocalMods.Toggle("lc-kziox-real", false);
+        Check(!File.Exists(Path.Combine(Paths.Builds, "cnf", "bin", "scripts", "kziox.luau")), "KZIOX leaves the ports when turned off");
+        Directory.Delete(off, true);
+        Console.WriteLine("KZIOX install tests passed");
     }
 
     static void CnfTests()

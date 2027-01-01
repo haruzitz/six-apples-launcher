@@ -990,6 +990,11 @@ namespace HaruLauncher
                         _web.CoreWebView2.Navigate(args.Uri);
                     }
                 };
+                if (Kziox.IsPage(_targetUrl))
+                {
+                    SetStatus("Escolha a versão 3.4 (861 MB) e clique em Download. Espere os 30 segundos do site e clique em Download de novo.");
+                    await _web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(Kziox.PageHelper);
+                }
                 _web.CoreWebView2.Navigate(_targetUrl);
             }
             catch (Exception ex)

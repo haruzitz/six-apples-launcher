@@ -65,7 +65,22 @@ namespace HaruLauncher
             return new Dictionary<string, object> { { "ok", true } };
         }
 
-        internal static Dictionary<string, object> Import(string archive, string originalName)
+        // The site inserts its 30 second countdown above the file list, out of view. This only scrolls to it.
+        internal const string PageHelper =
+            "document.addEventListener('click',function(e){if(!e.target.closest||!e.target.closest('a[data-hash]'))return;" +
+            "var n=0,t=setInterval(function(){var w=document.querySelector('.waiting_page');" +
+            "if(w&&w.offsetHeight){w.scrollIntoView({block:'center'});clearInterval(t)}else if(++n>40)clearInterval(t)},250)},true);";
+
+        public static Dictionary<string, object> InstallFromFile()
+        {
+            string path = Cnf.Pick("KZIOX REAL (kziox-real-….zip)", "KZIOX REAL|kziox-real*.zip");
+            if (path.Length == 0) return new Dictionary<string, object> { { "ok", true }, { "canceled", true } };
+            if (!IsPackageName(Path.GetFileName(path)))
+                return new Dictionary<string, object> { { "ok", false }, { "error", "Selecione o arquivo kziox-real-….zip." } };
+            return Import(path, Path.GetFileName(path), false);
+        }
+
+        internal static Dictionary<string, object> Import(string archive, string originalName, bool deleteArchive = true)
         {
             Dictionary<string, object> res = new Dictionary<string, object> { { "ok", false } };
             string stage = Path.Combine(Paths.Ensure(Paths.Cache), "kziox-" + Guid.NewGuid().ToString("N").Substring(0, 8));
@@ -105,7 +120,7 @@ namespace HaruLauncher
                     res["ok"] = true;
                     res["keepOpen"] = full;
                     res["message"] = full
-                        ? "Pacote completo instalado. Agora baixe a correção mais recente (menos de 1 MB) nesta mesma página, depois feche a janela."
+                        ? "Pacote completo instalado. Agora baixe a correção mais recente (menos de 1 MB) e instale do mesmo jeito."
                         : "Correção aplicada.";
                 }
             }
@@ -113,7 +128,7 @@ namespace HaruLauncher
             finally
             {
                 try { if (Directory.Exists(stage)) Directory.Delete(stage, true); } catch { }
-                try { File.Delete(archive); } catch { }
+                if (deleteArchive) try { File.Delete(archive); } catch { }
             }
             return res;
         }
