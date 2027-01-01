@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using HaruLauncher;
 using Map = System.Collections.Generic.Dictionary<string,object>;
@@ -2004,6 +2005,34 @@ class ProfileTests
         Check(Json.Bool(Json.Opt(LocalMods.Toggle("lc-kziox-real", true), "ok"), false) && File.Exists(Path.Combine(Paths.Builds, "cnf", "bin", "scripts", "kziox.luau")), "KZIOX reaches the ports when turned on");
         LocalMods.Toggle("lc-kziox-real", false);
         Check(!File.Exists(Path.Combine(Paths.Builds, "cnf", "bin", "scripts", "kziox.luau")), "KZIOX leaves the ports when turned off");
+        Check(Kziox.IsNewer("3.5", "3.4 + fix") && !Kziox.IsNewer("3.4", "3.4 + fix") && !Kziox.IsNewer("", "3.4"), "KZIOX version order");
+        string real = Environment.GetEnvironmentVariable("KZIOX_TEST_DIR");
+        if (!string.IsNullOrEmpty(real))
+        {
+            Check(Kziox.LatestVersion() == "3.4", "KZIOX release lookup: " + Kziox.LatestVersion());
+            var r = Kziox.ImportFiles(Directory.GetFiles(real, "*.zip").ToList(), "real", "3.4", true, false);
+            Check(Json.Bool(Json.Opt(r, "ok"), false), "real KZIOX installs: " + Json.Str(Json.Opt(r, "error"), ""));
+            LocalMods.Toggle("lc-kziox-real", true);
+            string bin = Path.Combine(Paths.Builds, "cnf", "bin");
+            Console.WriteLine("real KZIOX: textures in bin/mods=" + Directory.GetFiles(bin, "*.dgtex", SearchOption.AllDirectories).Length +
+                " of " + Directory.GetFiles(Path.Combine(Workspace.ModsLocal, "lc-kziox-real"), "*.dgtex", SearchOption.AllDirectories).Length +
+                ", build/mods=" + Directory.GetFiles(Path.Combine(Paths.Builds, "cnf"), "*.dgtex", SearchOption.AllDirectories).Length);
+            Check(File.Exists(Path.Combine(bin, "plugins", "kz-neural.asi")) && File.Exists(Path.Combine(bin, "plugins", "kz-neural.kzn")) &&
+                File.Exists(Path.Combine(bin, "scripts", "lib", "kz_app.luau")) && File.Exists(Path.Combine(bin, "scripts", "kz_real", "app.png")), "real KZIOX files reach the port");
+            Console.WriteLine("vfs=" + File.Exists(Path.Combine(bin, "plugins", "vise-vfs.asi")) + " bundle=" + File.Exists(Path.Combine(bin, "vise-bundle.json")));
+            LocalMods.Toggle("lc-kziox-real", false);
+        }
+        if (Environment.GetEnvironmentVariable("KZIOX_TEST_DOWNLOAD") == "1")
+        {
+            Directory.Delete(off, true);
+            Kziox.InstallFromGitHub();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (Json.Bool(Json.Opt(Kziox.State(), "installBusy"), false) && clock.Elapsed.TotalMinutes < 8) System.Threading.Thread.Sleep(500);
+            var st = Kziox.State();
+            Check(Json.Bool(Json.Opt(st, "installed"), false) && !Json.Bool(Json.Opt(st, "enabled"), true) && Json.Str(Json.Opt(st, "version"), "") == "3.4",
+                "KZIOX one-click download: " + Json.Str(Json.Opt(st, "installError"), ""));
+            Console.WriteLine("KZIOX one-click download passed in " + (int)clock.Elapsed.TotalSeconds + "s");
+        }
         Directory.Delete(off, true);
         Console.WriteLine("KZIOX install tests passed");
     }

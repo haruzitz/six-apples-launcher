@@ -1,11 +1,11 @@
-## Six Apples Launcher — KZIOX Real install fix
+## Six Apples Launcher — KZIOX Real one-click install
 
 **English**
 
-- **Install downloaded file:** download KZIOX Real in any browser and select the zip in the launcher.
-- **Clearer download window:** it now explains the site's 30 second wait and scrolls to the countdown.
+- **One-click install:** KZIOX Real now downloads inside the launcher from GitHub, with progress and file checks. It still starts turned off.
+- **Updates:** My Mods tells you when a newer version is published there.
 
 **Português**
 
-- **Instalar arquivo baixado:** baixe o KZIOX Real em qualquer navegador e selecione o zip no launcher.
-- **Janela de download mais clara:** agora explica a espera de 30 segundos do site e rola até a contagem.
+- **Instalação com um clique:** o KZIOX Real agora baixa dentro do launcher, direto do GitHub, com progresso e conferência dos arquivos. Ele continua começando desativado.
+- **Atualizações:** a aba Meus Mods avisa quando uma versão mais nova for publicada lá.

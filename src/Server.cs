@@ -251,6 +251,8 @@ namespace HaruLauncher
                 case "GET /api/kziox":
                     return Kziox.State();
                 case "POST /api/kziox/install":
+                    return Kziox.InstallFromGitHub();
+                case "POST /api/kziox/page":
                     return Kziox.OpenPage();
                 case "POST /api/kziox/file":
                     return Kziox.InstallFromFile();

@@ -657,7 +657,7 @@ async function loadKziox() {
     renderKziox(box, s);
   }
   // Downloads finish in another window or in the background.
-  if (document.getElementById('view-kziox').classList.contains('active')) kzioxTimer = setTimeout(loadKziox, 4000);
+  if (document.getElementById('view-kziox').classList.contains('active')) kzioxTimer = setTimeout(loadKziox, s.installBusy ? 1000 : 4000);
 }
 
 function renderKziox(box, s) {
@@ -672,16 +672,16 @@ function renderKziox(box, s) {
         <p><strong>${esc(status)}</strong>${s.version ? ' · ' + esc(s.version) : ''}</p>
         <div class="card-actions">
           ${s.installed ? `<button type="button" class="primary-btn js-kz-toggle">${esc(s.enabled ? tr('Turn off', 'Desativar') : tr('Turn on', 'Ativar'))}</button>` : ''}
-          <button type="button" class="${s.installed ? 'outline-btn' : 'primary-btn'} js-kz-install">${esc(s.installed ? tr('Download update', 'Baixar atualização') : tr('Install', 'Instalar'))}</button>
-          <button type="button" class="outline-btn js-kz-file">${esc(tr('Install downloaded file', 'Instalar arquivo baixado'))}</button>
+          ${!s.installed || s.updateAvailable || s.installBusy ? `<button type="button" class="${s.installed ? 'outline-btn' : 'primary-btn'} js-kz-install" ${s.installBusy ? 'disabled' : ''}>${esc(s.installBusy ? (s.installStep ? tr('Downloading… ', 'Baixando… ') + s.installStep : tr('Installing…', 'Instalando…')) : s.updateAvailable ? tr('Update to ', 'Atualizar para ') + s.latest : tr('Install (870 MB)', 'Instalar (870 MB)'))}</button>` : ''}
+          <button type="button" class="outline-btn js-kz-file">${esc(tr('Install from file', 'Instalar por arquivo'))}</button>
           <a class="ghost-btn" href="${KZIOX_PAGE}" target="_blank" style="text-decoration:none">${esc(tr('Official page', 'Página oficial'))}</a>
-        </div></div></div>
+        </div>
+        ${s.installError ? `<p role="alert">${esc(s.installError)}</p>` : ''}</div></div>
     <div class="panel"><h3>${esc(tr('How to install', 'Como instalar'))}</h3>
       <ol class="kziox-steps">
-        <li>${esc(tr('Click Install. The official page opens here in the launcher.', 'Clique em Instalar. A página oficial abre aqui no launcher.'))}</li>
-        <li>${esc(tr('Choose version 3.4 (861 MB) and click Download. The site counts 30 seconds, then you click Download again. Do the same for the newest fix (under 1 MB).', 'Escolha a versão 3.4 (861 MB) e clique em Download. O site conta 30 segundos e você clica em Download de novo. Repita com a correção mais nova (menos de 1 MB).'))}</li>
-        <li>${esc(tr('If it does not start, download from the official page in your browser and use Install downloaded file.', 'Se não começar, baixe pela página oficial no seu navegador e use Instalar arquivo baixado.'))}</li>
-        <li>${esc(tr('Come back and click Turn on. It uses about 1.1 GB in each port.', 'Volte e clique em Ativar. Ele ocupa cerca de 1,1 GB em cada port.'))}</li>
+        <li>${esc(tr('Click Install. The launcher downloads everything by itself.', 'Clique em Instalar. O launcher baixa tudo sozinho.'))}</li>
+        <li>${esc(tr('Click Turn on. It uses about 1.1 GB in each port.', 'Clique em Ativar. Ele ocupa cerca de 1,1 GB em cada port.'))}</li>
+        <li>${esc(tr('New fixes may reach the official page first. Download them there and use Install from file.', 'As correções podem sair antes na página oficial. Baixe por lá e use Instalar por arquivo.'))}</li>
       </ol></div>
     <div class="kziox-gallery">
       ${fig(898625, tr('Skin and light: original on the left, mod on the right', 'Pele e luz: original à esquerda, mod à direita'))}
@@ -705,7 +705,7 @@ function renderKziox(box, s) {
     </div>
     <div class="panel"><h3>${esc(tr('In-game shortcuts', 'Atalhos no jogo'))}</h3>
       <p><kbd>Shift+K</kbd> ${esc(tr('settings', 'ajustes'))} · <kbd>Shift+O</kbd> ${esc(tr('compare with the original', 'comparar com o original'))} · <kbd>Shift+P</kbd> ${esc(tr('switch the AI', 'trocar a IA'))}</p>
-      <p class="muted">${esc(tr('Mod and images by Kziox, shown from LibertyCity. AMDNR by 3zwr1 and contributors.', 'Mod e imagens de Kziox, exibidos a partir do LibertyCity. AMDNR por 3zwr1 e colaboradores.'))}</p></div>`;
+      <p class="muted">${esc(tr('Mod and images by Kziox. Files from the GitHub release published by Xiaohu with the author\'s permission. AMDNR by 3zwr1 and contributors.', 'Mod e imagens de Kziox. Arquivos do GitHub publicados pelo Xiaohu com permissão do autor. AMDNR por 3zwr1 e colaboradores.'))}</p></div>`;
   hideBrokenImages(box);
   const act = (sel, fn) => {
     const b = box.querySelector(sel);

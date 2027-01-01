@@ -163,7 +163,7 @@ namespace HaruLauncher
                 entry["hasAiHelper"] = aiPy.Length > 0;
                 entry["aiKeyConfigured"] = aiConfigured;
                 entry["aiKeyNeedsStudio"] = aiNeedsStudio;
-                entry["canCheckUpdates"] = !string.IsNullOrEmpty(repoVal) || !string.IsNullOrEmpty(repoUrlVal) || smId > 0;
+                entry["canCheckUpdates"] = !string.IsNullOrEmpty(repoVal) || !string.IsNullOrEmpty(repoUrlVal) || smId > 0 || cleanId == Kziox.ModId;
                 entry["latestVersion"] = updInfo != null ? Json.Str(Json.Opt(updInfo, "latestVersion"), "") : "";
                 entry["updateAvailable"] = updInfo != null && Json.Bool(Json.Opt(updInfo, "updateAvailable"), false);
                 entry["updateMessage"] = updInfo != null ? Json.Str(Json.Opt(updInfo, "updateMessage"), "") : "";
@@ -1303,6 +1303,20 @@ namespace HaruLauncher
                 string repoSubpath = Json.Str(Json.Opt(mod, "repoSubpath"), "");
                 string currentSha = Json.Str(Json.Opt(mod, "commitSha"), "");
                 if (string.IsNullOrEmpty(id)) continue;
+                if (id == Kziox.ModId)
+                {
+                    checkedCount++;
+                    string kzLatest = Kziox.LatestVersion();
+                    bool kzNewer = Kziox.IsNewer(kzLatest, currentVer);
+                    if (kzNewer) updatesAvailable++;
+                    SetUpdateCache(id, new Dictionary<string, object>
+                    {
+                        { "latestVersion", kzNewer ? kzLatest : currentVer }, { "updateAvailable", kzNewer },
+                        { "updateState", kzNewer ? "update" : "ok" },
+                        { "updateMessage", kzNewer ? "Nova versão: " + kzLatest : "Atualizado (" + currentVer + ")" }
+                    });
+                    continue;
+                }
                 if (string.IsNullOrEmpty(repo) && string.IsNullOrEmpty(repoUrl)) continue;
 
                 checkedCount++;
@@ -1482,6 +1496,7 @@ namespace HaruLauncher
                 return res;
             }
 
+            if (string.Equals(id, Kziox.ModId, StringComparison.OrdinalIgnoreCase)) return Kziox.InstallFromGitHub();
             int smId = Json.Int(Json.Opt(entry, "sixmodsId"), 0);
             string smTitle = Json.Str(Json.Opt(entry, "name"), id);
             string siteUrl = Json.Str(Json.Opt(entry, "siteUrl"), "");

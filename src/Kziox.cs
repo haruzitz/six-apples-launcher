@@ -10,7 +10,8 @@ using System.Threading;
 namespace HaruLauncher
 {
     /// <summary>
-    /// KZIOX REAL. The author forbids re-uploads, so the archive always comes from the official page opened in the launcher.
+    /// KZIOX REAL. The author forbids re-uploads: files come from the GitHub release published with the author's permission,
+    /// or from the official page. That repository also ships another launcher, so only "kziox-real-*" tags are considered.
     /// A first install stays disabled until the player turns it on. AMDNR is the official launcher, pinned by SHA-256.
     /// </summary>
     public static class Kziox
@@ -21,6 +22,17 @@ namespace HaruLauncher
         private const string AmdnrUrl = "https://github.com/3zwr1/AMD-NR---OptiScaler/releases/download/v0.3.5.8-Final/AMDNR-Launcher-0.5.exe";
         private const string AmdnrSha256 = "de8b7a60e6fb51e64c17b439fda5d2b633f16bd78056d1942ba6f4dffeca2144";
         private const long FullPackageBytes = 100L * 1024 * 1024;
+        private const string ReleasesApi = "https://api.github.com/repos/larpxiaohu/xiaohu-launcher/releases?per_page=100";
+        private const string PinnedBase = "https://github.com/larpxiaohu/xiaohu-launcher/releases/download/kziox-real-3.4/";
+        private static readonly string[] PinnedSha256 =
+        {
+            "c1554483b4c7dc268eb648cacf6b7a5c63e937ed6f02ce257738b6f76827014a",
+            "22fa3f0311a9d45b41d029cf531a888d68c41fd890b260c56f8e6914e1f94169",
+            "f895d6226bdc54f32226c98321f6693b438e9c14c450b90dafd735854e9496c6"
+        };
+        private sealed class Part { public string Url, Name, Sha; }
+        private static int _installBusy;
+        private static string _installError = "", _installStep = "", _latest = "";
         private static int _amdnrBusy;
         private static string _amdnrError = "";
 
@@ -51,7 +63,9 @@ namespace HaruLauncher
             return new Dictionary<string, object>
             {
                 { "ok", true }, { "id", ModId }, { "installed", installed }, { "enabled", active },
-                { "version", Json.Str(Json.Opt(mod, "version"), "") },
+                { "version", Json.Str(Json.Opt(mod, "version"), "") }, { "latest", _latest },
+                { "updateAvailable", installed && IsNewer(_latest, Json.Str(Json.Opt(mod, "version"), "")) },
+                { "installBusy", _installBusy != 0 }, { "installStep", _installStep }, { "installError", _installError },
                 { "gpu", Json.Str(Json.PathGetRaw(Hardware.Report(), "gpu.name"), "") },
                 { "vendor", Json.Str(Json.PathGetRaw(Hardware.Report(), "gpu.vendor"), "") },
                 { "amdnrInstalled", File.Exists(AmdnrExe) }, { "amdnrBusy", _amdnrBusy != 0 }, { "amdnrError", _amdnrError }
@@ -63,6 +77,103 @@ namespace HaruLauncher
             if (!LauncherForm.OpenSixModsInstaller(0, "KZIOX REAL", PageUrl))
                 Process.Start(new ProcessStartInfo(PageUrl) { UseShellExecute = true });
             return new Dictionary<string, object> { { "ok", true } };
+        }
+
+        public static bool IsNewer(string latest, string current)
+        {
+            Version a, b;
+            return Version.TryParse(Regex.Match(latest ?? "", @"^\d+(\.\d+)+").Value, out a) &&
+                (!Version.TryParse(Regex.Match(current ?? "", @"^\d+(\.\d+)+").Value, out b) || a > b);
+        }
+
+        // Newest complete kziox-real release; the pinned 3.4 is the fallback when GitHub does not answer.
+        private static List<Part> Latest(out string version)
+        {
+            List<Part> best = new List<Part>();
+            version = "";
+            try
+            {
+                foreach (object item in Json.Arr(Json.Parse(Net.Get(ReleasesApi, 20000) ?? "[]")))
+                {
+                    Dictionary<string, object> release = Json.Obj(item);
+                    Match tag = Regex.Match(Json.Str(Json.Opt(release, "tag_name"), ""), @"^kziox-real-(\d+(?:\.\d+)+)$");
+                    if (!tag.Success || !IsNewer(tag.Groups[1].Value, version)) continue;
+                    List<Part> parts = new List<Part>();
+                    foreach (Dictionary<string, object> asset in Json.List(Json.Opt(release, "assets")))
+                    {
+                        string name = Json.Str(Json.Opt(asset, "name"), ""), digest = Json.Str(Json.Opt(asset, "digest"), "");
+                        if (IsPackageName(name) && digest.StartsWith("sha256:"))
+                            parts.Add(new Part { Name = name, Url = Json.Str(Json.Opt(asset, "browser_download_url"), ""), Sha = digest.Substring(7) });
+                    }
+                    if (parts.Count == 0) continue;
+                    best = parts;
+                    version = tag.Groups[1].Value;
+                }
+            }
+            catch (Exception ex) { Log.Write("kziox.latest", ex.Message); }
+            if (best.Count == 0)
+            {
+                version = "3.4";
+                for (int i = 0; i < PinnedSha256.Length; i++)
+                {
+                    string name = "kziox-real-3.4-part" + (i + 1) + ".zip";
+                    best.Add(new Part { Name = name, Url = PinnedBase + name, Sha = PinnedSha256[i] });
+                }
+            }
+            best.Sort((x, y) => string.CompareOrdinal(x.Name, y.Name));
+            _latest = version;
+            return best;
+        }
+
+        public static string LatestVersion() { string v; Latest(out v); return v; }
+
+        public static Dictionary<string, object> InstallFromGitHub()
+        {
+            Dictionary<string, object> res = new Dictionary<string, object> { { "ok", true }, { "id", ModId }, { "message", "Baixando o KZIOX REAL…" } };
+            if (Interlocked.Exchange(ref _installBusy, 1) != 0) return res;
+            _installError = "";
+            _installStep = "";
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                List<string> files = new List<string>();
+                try
+                {
+                    string version;
+                    List<Part> parts = Latest(out version);
+                    for (int i = 0; i < parts.Count; i++)
+                    {
+                        string dest = Path.Combine(Paths.Ensure(Paths.Cache), "kz-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".zip");
+                        files.Add(dest);
+                        DownloadJob job = Downloads.Start("KZIOX REAL " + version + " (" + (i + 1) + "/" + parts.Count + ")", parts[i].Url, dest, "mod");
+                        while (job.Status == "queued" || job.Status == "downloading")
+                        {
+                            int pct = job.Total > 0 ? (int)(job.Bytes * 100 / job.Total) : 0;
+                            _installStep = ((i * 100 + pct) / parts.Count) + "%";
+                            Thread.Sleep(350);
+                        }
+                        if (job.Status != "done") throw new IOException("Download do KZIOX REAL não concluído. " + job.Error);
+                        if (Sha256(dest) != parts[i].Sha.ToLowerInvariant()) throw new IOException("O arquivo " + parts[i].Name + " não confere com o original.");
+                    }
+                    _installStep = "";
+                    Dictionary<string, object> done = ImportFiles(files, "kziox-real-" + version, version, true);
+                    if (!Json.Bool(Json.Opt(done, "ok"), false)) _installError = Json.Str(Json.Opt(done, "error"), "");
+                    else LocalMods.StartUpdateCheck(true);
+                }
+                catch (Exception ex) { _installError = ex.Message; Log.Write("kziox.github", ex.Message); }
+                finally
+                {
+                    foreach (string f in files) try { if (File.Exists(f)) File.Delete(f); } catch { }
+                    Interlocked.Exchange(ref _installBusy, 0);
+                }
+            });
+            return res;
+        }
+
+        private static string Sha256(string path)
+        {
+            using (SHA256 hash = SHA256.Create())
+            using (FileStream stream = File.OpenRead(path))
+                return BitConverter.ToString(hash.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
         }
 
         // The site inserts its 30 second countdown above the file list, out of view. This only scrolls to it.
@@ -82,19 +193,26 @@ namespace HaruLauncher
 
         internal static Dictionary<string, object> Import(string archive, string originalName, bool deleteArchive = true)
         {
+            bool full = new FileInfo(archive).Length >= FullPackageBytes;
+            if (Regex.IsMatch(originalName, @"-part\d+\.zip$", RegexOptions.IgnoreCase))
+                return new Dictionary<string, object> { { "ok", false }, { "error", "Este arquivo é só uma parte. Use o botão Instalar." } };
+            return ImportFiles(new List<string> { archive }, originalName, full ? "3.4" : "3.4 + fix", full, deleteArchive);
+        }
+
+        public static Dictionary<string, object> ImportFiles(List<string> archives, string originalName, string version, bool full, bool deleteArchives = true)
+        {
             Dictionary<string, object> res = new Dictionary<string, object> { { "ok", false } };
             string stage = Path.Combine(Paths.Ensure(Paths.Cache), "kziox-" + Guid.NewGuid().ToString("N").Substring(0, 8));
             try
             {
                 lock (Updates.FilesLock)
                 {
-                    bool full = new FileInfo(archive).Length >= FullPackageBytes;
                     bool active = Directory.Exists(ActiveDir), installed = active || Directory.Exists(DisabledDir);
                     if (!full && !installed)
                         throw new IOException("Este arquivo é só a correção. Baixe primeiro o pacote completo 3.4 (861 MB), depois a correção.");
                     string payload = Path.Combine(stage, "payload");
                     Paths.Ensure(payload);
-                    Net.ExtractZip(archive, payload, null);
+                    foreach (string archive in archives) Net.ExtractZip(archive, payload, null);
                     string root = FindRoot(payload, 0);
                     if (root == null) throw new IOException("O pacote não contém as pastas scripts, mods ou plugins.");
 
@@ -109,7 +227,7 @@ namespace HaruLauncher
 
                     Dictionary<string, object> manifest = new Dictionary<string, object>
                     {
-                        { "id", ModId }, { "name", "KZIOX REAL" }, { "author", "Kziox" }, { "version", full ? "3.4" : "3.4 + fix" },
+                        { "id", ModId }, { "name", "KZIOX REAL" }, { "author", "Kziox" }, { "version", version },
                         { "description", "Realistic light, textures and the author's own AI. By Kziox." }, { "source", "LibertyCity" },
                         { "origin", "local" }, { "category", "graphics" }, { "siteUrl", PageUrl }, { "banner", Banner }, { "icon", Banner },
                         { "package", originalName }, { "installedAt", DateTime.Now.ToString("o") }
@@ -120,7 +238,7 @@ namespace HaruLauncher
                     res["ok"] = true;
                     res["keepOpen"] = full;
                     res["message"] = full
-                        ? "Pacote completo instalado. Agora baixe a correção mais recente (menos de 1 MB) e instale do mesmo jeito."
+                        ? "KZIOX REAL instalado. Clique em Ativar para usar."
                         : "Correção aplicada.";
                 }
             }
@@ -128,7 +246,7 @@ namespace HaruLauncher
             finally
             {
                 try { if (Directory.Exists(stage)) Directory.Delete(stage, true); } catch { }
-                if (deleteArchive) try { File.Delete(archive); } catch { }
+                if (deleteArchives) foreach (string archive in archives) try { File.Delete(archive); } catch { }
             }
             return res;
         }
@@ -162,11 +280,7 @@ namespace HaruLauncher
                     DownloadJob job = Downloads.Start("AMDNR Launcher", AmdnrUrl, temp, "tool");
                     while (job.Status == "queued" || job.Status == "downloading") Thread.Sleep(350);
                     if (job.Status != "done") throw new IOException("Download do AMDNR não concluído. " + job.Error);
-                    string sha;
-                    using (SHA256 hash = SHA256.Create())
-                    using (FileStream stream = File.OpenRead(job.DestPath))
-                        sha = BitConverter.ToString(hash.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
-                    if (sha != AmdnrSha256) throw new IOException("O arquivo do AMDNR não confere com a versão oficial.");
+                    if (Sha256(job.DestPath) != AmdnrSha256) throw new IOException("O arquivo do AMDNR não confere com a versão oficial.");
                     Paths.Ensure(Path.GetDirectoryName(AmdnrExe));
                     File.Move(job.DestPath, AmdnrExe);
                     StartAmdnr();
